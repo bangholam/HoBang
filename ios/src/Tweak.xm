@@ -5,13 +5,13 @@
 #import "HBTypes.h"
 #import "HoBangPrivateHeaders.h"
 #import "Core/HBPreferences.h"
+#import "Core/HBSceneHostManager.h"
 #import "UI/HBDashboardController.h"
 
 @interface HBCarPlayMonitor : NSObject
 @property (nonatomic, assign) BOOL started;
-@property (nonatomic, assign) BOOL runningInCarPlayApp;
 + (instancetype)sharedInstance;
-- (void)startMonitoringInCarPlayApp:(BOOL)inCarPlayApp;
+- (void)startMonitoringInSpringBoard;
 @end
 
 static void HBToggleDashboardCallback(CFNotificationCenterRef center,
@@ -39,62 +39,93 @@ static void HBToggleDashboardCallback(CFNotificationCenterRef center,
     return instance;
 }
 
-- (BOOL)isCarPlayScreen:(UIScreen *)screen {
-    if (!screen) return NO;
+- (BOOL)isCarPlayDisplayConfig:(FBSDisplayConfiguration *)cfg {
+    if (!cfg) return NO;
     @try {
-        if ([screen respondsToSelector:@selector(_isCarScreen)] && [screen _isCarScreen]) return YES;
-        if ([screen respondsToSelector:@selector(displayConfiguration)]) {
-            FBSDisplayConfiguration *cfg = [screen displayConfiguration];
-            if (cfg && cfg.identity && [cfg.identity respondsToSelector:@selector(isCarDisplay)] && cfg.identity.isCarDisplay) {
-                return YES;
-            }
+        if (cfg.identity && [cfg.identity respondsToSelector:@selector(isCarDisplay)] && cfg.identity.isCarDisplay) {
+            return YES;
         }
-        // Trong tiến trình com.apple.CarPlayApp, màn hình không phải mainScreen (hoặc mọi screen nếu là CarPlayApp) đều thuộc màn xe
-        if (self.runningInCarPlayApp) {
-            if (screen != [UIScreen mainScreen]) return YES;
-        }
-    } @catch (NSException *e) {
-        return NO;
-    }
+    } @catch (NSException *e) {}
     return NO;
 }
 
-- (nullable UIScreen *)findActiveCarPlayScreen {
+- (BOOL)isCarPlayScreen:(UIScreen *)screen {
+    if (!screen || screen == [UIScreen mainScreen]) return NO;
     @try {
-        // 1. Ưu tiên tìm qua connectedScenes (chuẩn iOS 13 - 18 UIWindowScene trên CarPlayApp & SpringBoard)
-        if (@available(iOS 13.0, *)) {
-            for (UIScene *sc in [UIApplication sharedApplication].connectedScenes) {
-                if ([sc isKindOfClass:[UIWindowScene class]]) {
-                    UIWindowScene *ws = (UIWindowScene *)sc;
-                    if ([self isCarPlayScreen:ws.screen]) {
-                        return ws.screen;
+        if ([screen respondsToSelector:@selector(_isCarScreen)] && [screen _isCarScreen]) return YES;
+        if ([screen respondsToSelector:@selector(displayConfiguration)]) {
+            return [self isCarPlayDisplayConfig:[screen displayConfiguration]];
+        }
+    } @catch (NSException *e) {}
+    return NO;
+}
+
+- (nullable FBSDisplayConfiguration *)findActiveCarDisplayConfigOutScreen:(UIScreen * __autoreleasing *)outScreen {
+    @try {
+        // 1. FBDisplayManager.sharedInstance.connectedConfigurations (chính xác nhất trong SpringBoard)
+        Class dmCls = objc_getClass("FBDisplayManager");
+        if (dmCls && [dmCls respondsToSelector:@selector(sharedInstance)]) {
+            FBDisplayManager *dm = [dmCls sharedInstance];
+            if ([dm respondsToSelector:@selector(connectedConfigurations)]) {
+                for (FBSDisplayConfiguration *cfg in [dm connectedConfigurations]) {
+                    if ([self isCarPlayDisplayConfig:cfg]) {
+                        for (UIScreen *sc in [UIScreen screens]) {
+                            if ([self isCarPlayScreen:sc]) {
+                                if (outScreen) *outScreen = sc;
+                                break;
+                            }
+                        }
+                        return cfg;
                     }
-                    // Trong CarPlayApp, chính UIWindowScene dashboard của CarPlayApp là màn hình ô tô
-                    if (self.runningInCarPlayApp && ws.screen) {
-                        NSString *role = ws.session.role ?: @"";
-                        if ([role containsString:@"CarPlay"] || [role containsString:@"External"] || ws.screen != [UIScreen mainScreen]) {
-                            return ws.screen;
+                }
+            }
+        }
+
+        // 2. UIScreen screens
+        for (UIScreen *sc in [UIScreen screens]) {
+            if ([self isCarPlayScreen:sc]) {
+                if (outScreen) *outScreen = sc;
+                if ([sc respondsToSelector:@selector(displayConfiguration)]) {
+                    return [sc displayConfiguration];
+                }
+            }
+        }
+
+        // 3. AVExternalDevice + CADisplay fallback (chuẩn CarPlayEnable)
+        Class avCls = objc_getClass("AVExternalDevice");
+        Class caDispCls = objc_getClass("CADisplay");
+        Class fbsCfgCls = objc_getClass("FBSDisplayConfiguration");
+        if (avCls && caDispCls && fbsCfgCls &&
+            [avCls respondsToSelector:NSSelectorFromString(@"currentCarPlayExternalDevice")]) {
+            id carDev = ((id (*)(id, SEL))objc_msgSend)(avCls, NSSelectorFromString(@"currentCarPlayExternalDevice"));
+            if (carDev && [carDev respondsToSelector:NSSelectorFromString(@"screenIDs")]) {
+                NSArray *ids = ((id (*)(id, SEL))objc_msgSend)(carDev, NSSelectorFromString(@"screenIDs"));
+                NSString *targetID = ids.firstObject;
+                if (targetID.length > 0 && [caDispCls respondsToSelector:NSSelectorFromString(@"displays")]) {
+                    NSArray *displays = ((id (*)(id, SEL))objc_msgSend)(caDispCls, NSSelectorFromString(@"displays"));
+                    for (id disp in displays) {
+                        NSString *uid = [disp respondsToSelector:NSSelectorFromString(@"uniqueId")]
+                            ? ((id (*)(id, SEL))objc_msgSend)(disp, NSSelectorFromString(@"uniqueId"))
+                            : nil;
+                        if ([uid isEqualToString:targetID]) {
+                            SEL initSel = NSSelectorFromString(@"initWithCADisplay:isMainDisplay:");
+                            if ([fbsCfgCls instancesRespondToSelector:initSel]) {
+                                return ((FBSDisplayConfiguration *(*)(id, SEL, id, BOOL))objc_msgSend)([fbsCfgCls alloc], initSel, disp, NO);
+                            }
                         }
                     }
                 }
             }
         }
-        // 2. Quét toàn bộ UIScreen
-        for (UIScreen *screen in [UIScreen screens]) {
-            if ([self isCarPlayScreen:screen]) {
-                return screen;
-            }
-        }
     } @catch (NSException *e) {
-        NSLog(@"[HoBang] findActiveCarPlayScreen exception: %@", e);
+        NSLog(@"[HoBang] findActiveCarDisplayConfig error: %@", e);
     }
     return nil;
 }
 
-- (void)startMonitoringInCarPlayApp:(BOOL)inCarPlayApp {
+- (void)startMonitoringInSpringBoard {
     if (self.started) return;
     self.started = YES;
-    self.runningInCarPlayApp = inCarPlayApp;
 
     @try {
         [HBPreferences sharedInstance];
@@ -103,10 +134,15 @@ static void HBToggleDashboardCallback(CFNotificationCenterRef center,
         [nc addObserver:self selector:@selector(onScreenDidConnect:) name:UIScreenDidConnectNotification object:nil];
         [nc addObserver:self selector:@selector(onScreenDidDisconnect:) name:UIScreenDidDisconnectNotification object:nil];
         [nc addObserver:self selector:@selector(onMemoryWarning:) name:UIApplicationDidReceiveMemoryWarningNotification object:nil];
+        [nc addObserver:self selector:@selector(onCarPlayConnectionNotification:) name:@"CarPlayIsConnectedDidChange" object:nil];
 
-        if (@available(iOS 13.0, *)) {
-            [nc addObserver:self selector:@selector(onSceneDidActivate:) name:UISceneDidActivateNotification object:nil];
-            [nc addObserver:self selector:@selector(onSceneDidDisconnect:) name:UISceneDidDisconnectNotification object:nil];
+        // Đăng ký trực tiếp FBDisplayManager observer để nhận sự kiện cắm/rút CarPlay tức thì trong SpringBoard
+        Class dmCls = objc_getClass("FBDisplayManager");
+        if (dmCls && [dmCls respondsToSelector:@selector(sharedInstance)]) {
+            id dm = [dmCls sharedInstance];
+            if ([dm respondsToSelector:NSSelectorFromString(@"addObserver:")]) {
+                ((void (*)(id, SEL, id))objc_msgSend)(dm, NSSelectorFromString(@"addObserver:"), self);
+            }
         }
 
         CFNotificationCenterAddObserver(
@@ -118,39 +154,63 @@ static void HBToggleDashboardCallback(CFNotificationCenterRef center,
             CFNotificationSuspensionBehaviorDeliverImmediately
         );
 
-        // Kiểm tra lại sau 1.5s và 4.0s phòng trường hợp CarPlayApp khởi động cùng lúc cắm cáp
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-            [self checkConnectedCarScreens];
-        });
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(4.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-            [self checkConnectedCarScreens];
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(2.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            [self checkAndAttachIfConnected];
         });
     } @catch (NSException *e) {
-        NSLog(@"[HoBang] startMonitoring exception: %@", e);
+        NSLog(@"[HoBang] startMonitoringInSpringBoard error: %@", e);
     }
 }
 
-- (void)checkConnectedCarScreens {
+- (void)checkAndAttachIfConnected {
     @try {
         if (![HBPreferences sharedInstance].enabled) return;
-        UIScreen *carScreen = [self findActiveCarPlayScreen];
-        if (carScreen) {
-            [[HBDashboardController sharedInstance] attachToCarScreen:carScreen];
+        UIScreen *carScreen = nil;
+        FBSDisplayConfiguration *cfg = [self findActiveCarDisplayConfigOutScreen:&carScreen];
+        if (cfg || carScreen) {
+            [[HBDashboardController sharedInstance] attachToCarDisplayConfig:cfg carScreen:carScreen];
         }
     } @catch (NSException *e) {
-        NSLog(@"[HoBang] checkConnectedCarScreens exception: %@", e);
+        NSLog(@"[HoBang] checkAndAttachIfConnected error: %@", e);
     }
+}
+
+// FBDisplayManager / FBSDisplayObserving callbacks
+- (void)displayMonitor:(id)monitor didConnectIdentity:(FBSDisplayIdentity *)identity withConfiguration:(FBSDisplayConfiguration *)configuration {
+    if ([self isCarPlayDisplayConfig:configuration]) {
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            [self checkAndAttachIfConnected];
+        });
+    }
+}
+
+- (void)displayMonitor:(id)monitor willDisconnectIdentity:(FBSDisplayIdentity *)identity {
+    if (identity && [identity respondsToSelector:@selector(isCarDisplay)] && identity.isCarDisplay) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            @try {
+                [[HBDashboardController sharedInstance] detachFromCarScreen];
+            } @catch (NSException *e) {}
+        });
+    }
+}
+
+- (void)onCarPlayConnectionNotification:(NSNotification *)note {
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        UIScreen *sc = nil;
+        FBSDisplayConfiguration *cfg = [self findActiveCarDisplayConfigOutScreen:&sc];
+        if (cfg || sc) {
+            [[HBDashboardController sharedInstance] attachToCarDisplayConfig:cfg carScreen:sc];
+        } else {
+            [[HBDashboardController sharedInstance] detachFromCarScreen];
+        }
+    });
 }
 
 - (void)onScreenDidConnect:(NSNotification *)note {
     UIScreen *screen = [note.object isKindOfClass:[UIScreen class]] ? (UIScreen *)note.object : nil;
     if ([self isCarPlayScreen:screen]) {
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.8 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-            @try {
-                [[HBDashboardController sharedInstance] attachToCarScreen:screen];
-            } @catch (NSException *e) {
-                NSLog(@"[HoBang] attach exception: %@", e);
-            }
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            [self checkAndAttachIfConnected];
         });
     }
 }
@@ -160,44 +220,7 @@ static void HBToggleDashboardCallback(CFNotificationCenterRef center,
     if ([self isCarPlayScreen:screen]) {
         @try {
             [[HBDashboardController sharedInstance] detachFromCarScreen];
-        } @catch (NSException *e) {
-            NSLog(@"[HoBang] detach exception: %@", e);
-        }
-    }
-}
-
-- (void)onSceneDidActivate:(NSNotification *)note {
-    if (@available(iOS 13.0, *)) {
-        if (![note.object isKindOfClass:[UIWindowScene class]]) return;
-        UIWindowScene *ws = (UIWindowScene *)note.object;
-        BOOL isCar = [self isCarPlayScreen:ws.screen];
-        if (!isCar && self.runningInCarPlayApp && ws.screen) {
-            NSString *role = ws.session.role ?: @"";
-            if ([role containsString:@"CarPlay"] || [role containsString:@"External"]) isCar = YES;
-        }
-        if (isCar && ws.screen) {
-            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.8 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-                @try {
-                    [[HBDashboardController sharedInstance] attachToCarScreen:ws.screen];
-                } @catch (NSException *e) {
-                    NSLog(@"[HoBang] scene attach exception: %@", e);
-                }
-            });
-        }
-    }
-}
-
-- (void)onSceneDidDisconnect:(NSNotification *)note {
-    if (@available(iOS 13.0, *)) {
-        if (![note.object isKindOfClass:[UIWindowScene class]]) return;
-        UIWindowScene *ws = (UIWindowScene *)note.object;
-        if ([self isCarPlayScreen:ws.screen]) {
-            @try {
-                [[HBDashboardController sharedInstance] detachFromCarScreen];
-            } @catch (NSException *e) {
-                NSLog(@"[HoBang] scene detach exception: %@", e);
-            }
-        }
+        } @catch (NSException *e) {}
     }
 }
 
@@ -209,7 +232,36 @@ static void HBToggleDashboardCallback(CFNotificationCenterRef center,
 
 @end
 
-#pragma mark - CarPlay Policy & App Declaration Hooks (Chuẩn CarBridge & CarPlayEnable cho iOS 13 - 18)
+#pragma mark - SpringBoard Lock Keep-Alive Hook (giữ app YouTube/Maps chạy mượt khi khóa màn iPhone)
+
+%group SpringBoardLockHooks
+
+%hook SBSuspendedUnderLockManager
+
+- (BOOL)_shouldBeBackgroundUnderLockForScene:(id)scene withSettings:(id)settings {
+    BOOL shouldBackground = %orig;
+    if (shouldBackground && scene) {
+        @try {
+            NSString *bid = nil;
+            if ([scene respondsToSelector:@selector(clientProcess)]) {
+                id proc = ((id (*)(id, SEL))objc_msgSend)(scene, @selector(clientProcess));
+                if ([proc respondsToSelector:@selector(bundleIdentifier)]) {
+                    bid = ((id (*)(id, SEL))objc_msgSend)(proc, @selector(bundleIdentifier));
+                }
+            }
+            if (bid.length > 0 && [[HBSceneHostManager sharedInstance] isHostingBundleID:bid]) {
+                return NO;
+            }
+        } @catch (NSException *e) {}
+    }
+    return shouldBackground;
+}
+
+%end
+
+%end
+
+#pragma mark - CarPlay Policy & App Declaration Hooks (trong com.apple.CarPlayApp)
 
 static void HBApplyCarBridgePolicy(CRCarPlayAppPolicy *policy) {
     if (!policy) return;
@@ -317,43 +369,38 @@ static void HBInjectCarPlayDeclarationsIntoAppLibrary(id appLibrary) {
 
 %end
 
-// Khởi chạy an toàn 100% trong CẢ com.apple.CarPlayApp (tiến trình màn hình xe) LẪN com.apple.springboard
-// KHÔNG %hook SpringBoard boot method -> không bao giờ gây đen màn hình!
+// Kiến trúc chuẩn CarPlayEnable:
+// - SpringBoard: chạy giao diện chia màn hình HoBang (UIRootSceneWindow) + FBSceneManager chiếu mọi app iPhone 60 FPS!
+// - CarPlayApp: chỉ mở khóa danh sách app CarPlay (không tạo cửa sổ chồng chéo).
 %ctor {
     @autoreleasepool {
         @try {
             NSString *bid = [NSBundle mainBundle].bundleIdentifier;
             if (!bid) return;
 
-            if (objc_getClass("CRCarPlayAppPolicyEvaluator")) {
-                %init(CarPlayPolicyHooks);
-            }
-
             BOOL isCarPlayApp = [bid isEqualToString:@"com.apple.CarPlayApp"];
             BOOL isSpringBoard = [bid isEqualToString:@"com.apple.springboard"];
 
-            if (isCarPlayApp && objc_getClass("CARApplication")) {
-                %init(CarPlayAppHooks);
-            }
-
-            if (isCarPlayApp || isSpringBoard) {
+            if (isCarPlayApp) {
+                if (objc_getClass("CRCarPlayAppPolicyEvaluator")) {
+                    %init(CarPlayPolicyHooks);
+                }
+                if (objc_getClass("CARApplication")) {
+                    %init(CarPlayAppHooks);
+                }
+            } else if (isSpringBoard) {
+                if (objc_getClass("SBSuspendedUnderLockManager")) {
+                    %init(SpringBoardLockHooks);
+                }
                 [[NSNotificationCenter defaultCenter]
                     addObserverForName:UIApplicationDidFinishLaunchingNotification
                                 object:nil
                                  queue:[NSOperationQueue mainQueue]
                             usingBlock:^(NSNotification *note) {
-                                double delay = isCarPlayApp ? 1.2 : 3.0;
-                                dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(delay * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-                                    [[HBCarPlayMonitor sharedInstance] startMonitoringInCarPlayApp:isCarPlayApp];
+                                dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(2.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                                    [[HBCarPlayMonitor sharedInstance] startMonitoringInSpringBoard];
                                 });
                             }];
-
-                // Phòng trường hợp dylib được nạp vào CarPlayApp sau khi đã launch
-                if (isCarPlayApp) {
-                    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(2.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-                        [[HBCarPlayMonitor sharedInstance] startMonitoringInCarPlayApp:YES];
-                    });
-                }
             }
         } @catch (NSException *e) {
             NSLog(@"[HoBang] ctor exception: %@", e);

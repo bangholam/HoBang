@@ -11,6 +11,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.provider.Settings
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.MotionEvent
@@ -41,6 +42,10 @@ class FloatingDockService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(this)) {
+            stopSelf()
+            return
+        }
         val wm = getSystemService(WINDOW_SERVICE) as? WindowManager ?: return
         windowManager = wm
 
@@ -159,7 +164,9 @@ class FloatingDockService : Service() {
                         handler.removeCallbacks(longPressRunnable)
                         params.x = initialX + dx.toInt()
                         params.y = initialY + dy.toInt()
-                        wm.updateViewLayout(container, params)
+                        try {
+                            wm.updateViewLayout(container, params)
+                        } catch (_: Exception) {}
                     }
                     true
                 }
@@ -169,7 +176,9 @@ class FloatingDockService : Service() {
                         val intent = Intent(this, DashboardActivity::class.java).apply {
                             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
                         }
-                        startActivity(intent)
+                        try {
+                            startActivity(intent)
+                        } catch (_: Exception) {}
                     }
                     true
                 }

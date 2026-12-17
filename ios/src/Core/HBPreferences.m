@@ -90,11 +90,14 @@ static void HBPreferencesDarwinCallback(CFNotificationCenterRef center,
 }
 
 - (NSString *)prefsFilePath {
-    return ROOT_PATH_NS(@"/var/mobile/Library/Preferences/com.hobang.carplay.prefs.plist");
+    // /var/mobile/Library/Preferences luôn thuộc quyền ghi của user mobile trên CẢ Rootful (iOS 13-14) và Rootless (iOS 15-18)
+    return @"/var/mobile/Library/Preferences/com.hobang.carplay.prefs.plist";
 }
 
 - (id)val:(NSString *)key inDict:(NSDictionary *)dict def:(id)defVal {
-    return dict[key] ?: defVal;
+    id v = dict[key];
+    if (!v || [v isKindOfClass:[NSNull class]]) return defVal;
+    return v;
 }
 
 - (void)reload {

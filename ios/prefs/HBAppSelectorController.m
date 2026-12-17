@@ -4,18 +4,18 @@
 #import <CoreFoundation/CoreFoundation.h>
 #import <objc/runtime.h>
 
-@interface HBAppEntry : NSObject
+@interface HBPrefsAppEntry : NSObject
 @property (nonatomic, copy) NSString *bundleID;
 @property (nonatomic, copy) NSString *displayName;
 @property (nonatomic, assign) BOOL isSystemApp;
 @end
 
-@implementation HBAppEntry
+@implementation HBPrefsAppEntry
 @end
 
 @interface HBAppSelectorController ()
-@property (nonatomic, strong) NSArray<HBAppEntry *> *allApps;
-@property (nonatomic, strong) NSArray<HBAppEntry *> *filteredApps;
+@property (nonatomic, strong) NSArray<HBPrefsAppEntry *> *allApps;
+@property (nonatomic, strong) NSArray<HBPrefsAppEntry *> *filteredApps;
 @property (nonatomic, strong) NSMutableSet<NSString *> *selectedBundleIDs;
 @property (nonatomic, strong) NSCache<NSString *, UIImage *> *iconCache;
 @property (nonatomic, strong) UISearchController *searchController;
@@ -24,7 +24,7 @@
 @implementation HBAppSelectorController
 
 - (NSString *)prefsFilePath {
-    return ROOT_PATH_NS(@"/var/mobile/Library/Preferences/com.hobang.carplay.prefs.plist");
+    return @"/var/mobile/Library/Preferences/com.hobang.carplay.prefs.plist";
 }
 
 - (void)viewDidLoad {
@@ -69,61 +69,72 @@
 
 - (void)loadInstalledAppsAsync {
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
-        Class wsCls = objc_getClass("LSApplicationWorkspace");
-        if (!wsCls || ![wsCls respondsToSelector:@selector(defaultWorkspace)]) return;
+        NSMutableArray<HBPrefsAppEntry *> *list = [NSMutableArray array];
+        @try {
+            Class wsCls = objc_getClass("LSApplicationWorkspace");
+            if (!wsCls || ![wsCls respondsToSelector:@selector(defaultWorkspace)]) return;
 
-        LSApplicationWorkspace *ws = [wsCls defaultWorkspace];
-        NSArray *proxies = [ws allInstalledApplications];
-        NSMutableArray<HBAppEntry *> *list = [NSMutableArray array];
-
-        for (LSApplicationProxy *proxy in proxies) {
-            if (![proxy respondsToSelector:@selector(applicationIdentifier)]) continue;
-            NSString *bid = [proxy applicationIdentifier];
-            if (bid.length == 0) continue;
-
-            // Bỏ các app ẩn hệ thống
-            NSArray *tags = [proxy respondsToSelector:@selector(appTags)] ? [proxy appTags] : nil;
-            if ([tags containsObject:@"hidden"]) continue;
-            if ([bid hasPrefix:@"com.apple.springboard"] || [bid hasPrefix:@"com.apple.CarPlay"]) continue;
-
-            NSString *name = nil;
-            if ([proxy respondsToSelector:@selector(localizedName)]) {
-                name = [proxy localizedName];
-            }
-            if (name.length == 0) name = bid;
-
-            NSString *appType = [proxy respondsToSelector:@selector(applicationType)] ? [proxy applicationType] : @"User";
-            BOOL isSystem = [appType isEqualToString:@"System"];
-
-            // Giữ toàn bộ app người dùng cài + các app hệ thống phổ biến khi lái xe
-            if (isSystem) {
-                NSSet *usefulSystem = [NSSet setWithArray:@[
-                    @"com.apple.Maps",
-                    @"com.apple.Music",
-                    @"com.apple.mobilephone",
-                    @"com.apple.MobileSMS",
-                    @"com.apple.podcasts",
-                    @"com.apple.mobilesafari",
-                    @"com.apple.weather",
-                    @"com.apple.mobilecal"
-                ]];
-                if (![usefulSystem containsObject:bid]) continue;
+            LSApplicationWorkspace *ws = [wsCls defaultWorkspace];
+            NSArray *proxies = nil;
+            if ([ws respondsToSelector:@selector(allInstalledApplications)]) {
+                proxies = [ws allInstalledApplications];
+            } else if ([ws respondsToSelector:@selector(allApplications)]) {
+                proxies = [ws allApplications];
             }
 
-            HBAppEntry *entry = [[HBAppEntry alloc] init];
-            entry.bundleID = bid;
-            entry.displayName = name;
-            entry.isSystemApp = isSystem;
-            [list addObject:entry];
+            for (LSApplicationProxy *proxy in proxies) {
+                NSString *bid = nil;
+                if ([proxy respondsToSelector:@selector(applicationIdentifier)]) {
+                    bid = [proxy applicationIdentifier];
+                } else if ([proxy respondsToSelector:@selector(bundleIdentifier)]) {
+                    bid = [proxy bundleIdentifier];
+                }
+                if (bid.length == 0) continue;
+
+                // Bỏ các app ẩn hệ thống
+                NSArray *tags = [proxy respondsToSelector:@selector(appTags)] ? [proxy appTags] : nil;
+                if ([tags containsObject:@"hidden"]) continue;
+                if ([bid hasPrefix:@"com.apple.springboard"] || [bid hasPrefix:@"com.apple.CarPlay"]) continue;
+
+                NSString *name = nil;
+                if ([proxy respondsToSelector:@selector(localizedName)]) {
+                    name = [proxy localizedName];
+                }
+                if (name.length == 0) name = bid;
+
+                NSString *appType = [proxy respondsToSelector:@selector(applicationType)] ? [proxy applicationType] : @"User";
+                BOOL isSystem = [appType isEqualToString:@"System"];
+
+                if (isSystem) {
+                    NSSet *usefulSystem = [NSSet setWithArray:@[
+                        @"com.apple.Maps",
+                        @"com.apple.Music",
+                        @"com.apple.mobilephone",
+                        @"com.apple.MobileSMS",
+                        @"com.apple.podcasts",
+                        @"com.apple.mobilesafari",
+                        @"com.apple.weather",
+                        @"com.apple.mobilecal"
+                    ]];
+                    if (![usefulSystem containsObject:bid]) continue;
+                }
+
+                HBPrefsAppEntry *entry = [[HBPrefsAppEntry alloc] init];
+                entry.bundleID = bid;
+                entry.displayName = name;
+                entry.isSystemApp = isSystem;
+                [list addObject:entry];
+            }
+
+            [list sortUsingComparator:^NSComparisonResult(HBPrefsAppEntry *a, HBPrefsAppEntry *b) {
+                BOOL selA = [self.selectedBundleIDs containsObject:a.bundleID];
+                BOOL selB = [self.selectedBundleIDs containsObject:b.bundleID];
+                if (selA != selB) return selA ? NSOrderedAscending : NSOrderedDescending;
+                return [a.displayName localizedCaseInsensitiveCompare:b.displayName];
+            }];
+        } @catch (NSException *e) {
+            NSLog(@"[HoBangPrefs] loadInstalledAppsAsync error: %@", e);
         }
-
-        // Sắp xếp: App đã bật lên đầu, sau đó theo tên A-Z
-        [list sortUsingComparator:^NSComparisonResult(HBAppEntry *a, HBAppEntry *b) {
-            BOOL selA = [self.selectedBundleIDs containsObject:a.bundleID];
-            BOOL selB = [self.selectedBundleIDs containsObject:b.bundleID];
-            if (selA != selB) return selA ? NSOrderedAscending : NSOrderedDescending;
-            return [a.displayName localizedCaseInsensitiveCompare:b.displayName];
-        }];
 
         dispatch_async(dispatch_get_main_queue(), ^{
             self.allApps = list;
@@ -165,7 +176,7 @@
         self.filteredApps = self.allApps;
     } else {
         NSMutableArray *res = [NSMutableArray array];
-        for (HBAppEntry *e in self.allApps) {
+        for (HBPrefsAppEntry *e in self.allApps) {
             if ([e.displayName rangeOfString:query options:NSCaseInsensitiveSearch].location != NSNotFound ||
                 [e.bundleID rangeOfString:query options:NSCaseInsensitiveSearch].location != NSNotFound) {
                 [res addObject:e];
@@ -207,7 +218,7 @@
         cell.selectionStyle = UITableViewCellSelectionStyleNone;
     }
 
-    HBAppEntry *entry = self.filteredApps[indexPath.row];
+    HBPrefsAppEntry *entry = self.filteredApps[indexPath.row];
     cell.textLabel.text = entry.displayName;
     cell.textLabel.font = [UIFont systemFontOfSize:15 weight:UIFontWeightSemibold];
     cell.detailTextLabel.text = entry.bundleID;
@@ -228,7 +239,7 @@
 
 - (void)switchChanged:(UISwitch *)sender {
     if (sender.tag < 0 || sender.tag >= (NSInteger)self.filteredApps.count) return;
-    HBAppEntry *entry = self.filteredApps[sender.tag];
+    HBPrefsAppEntry *entry = self.filteredApps[sender.tag];
     if (sender.isOn) {
         [self.selectedBundleIDs addObject:entry.bundleID];
     } else {

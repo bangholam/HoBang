@@ -125,31 +125,41 @@ static NSString *const kHBPresenterPrefix = @"com.hobang.presenter.";
         : UIInterfaceOrientationPortrait;
 
     void (^mutate)(FBSMutableSceneSettings *) = ^(FBSMutableSceneSettings *settings) {
-        settings.frame = norm;
-        settings.interfaceOrientation = orient;
-        settings.foreground = foreground;
-        if ([settings respondsToSelector:@selector(setBackgrounded:)]) settings.backgrounded = !foreground;
-        if (displayConfig && [settings respondsToSelector:@selector(setDisplayConfiguration:)]) {
-            settings.displayConfiguration = displayConfig;
-        }
-        if ([settings isKindOfClass:objc_getClass("UIMutableApplicationSceneSettings")]) {
-            UIMutableApplicationSceneSettings *appS = (UIMutableApplicationSceneSettings *)settings;
-            if ([appS respondsToSelector:@selector(setSafeAreaInsetsPortrait:)]) appS.safeAreaInsetsPortrait = UIEdgeInsetsZero;
-            if ([appS respondsToSelector:@selector(setSafeAreaInsetsLandscapeLeft:)]) appS.safeAreaInsetsLandscapeLeft = UIEdgeInsetsZero;
-            if ([appS respondsToSelector:@selector(setSafeAreaInsetsLandscapeRight:)]) appS.safeAreaInsetsLandscapeRight = UIEdgeInsetsZero;
-            if ([appS respondsToSelector:@selector(setStatusBarDisabled:)]) appS.statusBarDisabled = YES;
-            if ([appS respondsToSelector:@selector(setDeactivationReasons:)]) appS.deactivationReasons = 0;
-            if ([appS respondsToSelector:@selector(setIdleModeEnabled:)]) appS.idleModeEnabled = NO;
+        if (!settings) return;
+        @try {
+            if ([settings respondsToSelector:@selector(setFrame:)]) settings.frame = norm;
+            if ([settings respondsToSelector:@selector(setInterfaceOrientation:)]) settings.interfaceOrientation = orient;
+            if ([settings respondsToSelector:@selector(setForeground:)]) settings.foreground = foreground;
+            if ([settings respondsToSelector:@selector(setBackgrounded:)]) settings.backgrounded = !foreground;
+            if (displayConfig && [settings respondsToSelector:@selector(setDisplayConfiguration:)]) {
+                settings.displayConfiguration = displayConfig;
+            }
+            Class appSettingsCls = objc_getClass("UIMutableApplicationSceneSettings");
+            if (appSettingsCls && [settings isKindOfClass:appSettingsCls]) {
+                UIMutableApplicationSceneSettings *appS = (UIMutableApplicationSceneSettings *)settings;
+                if ([appS respondsToSelector:@selector(setSafeAreaInsetsPortrait:)]) appS.safeAreaInsetsPortrait = UIEdgeInsetsZero;
+                if ([appS respondsToSelector:@selector(setSafeAreaInsetsLandscapeLeft:)]) appS.safeAreaInsetsLandscapeLeft = UIEdgeInsetsZero;
+                if ([appS respondsToSelector:@selector(setSafeAreaInsetsLandscapeRight:)]) appS.safeAreaInsetsLandscapeRight = UIEdgeInsetsZero;
+                if ([appS respondsToSelector:@selector(setStatusBarDisabled:)]) appS.statusBarDisabled = YES;
+                if ([appS respondsToSelector:@selector(setDeactivationReasons:)]) appS.deactivationReasons = 0;
+                if ([appS respondsToSelector:@selector(setIdleModeEnabled:)]) appS.idleModeEnabled = NO;
+            }
+        } @catch (NSException *e) {
+            NSLog(@"[HoBang] applySceneSettings mutate error: %@", e);
         }
     };
 
-    if ([scene respondsToSelector:@selector(updateSettingsWithBlock:)]) {
-        [scene updateSettingsWithBlock:mutate];
-    } else if ([scene respondsToSelector:@selector(performUpdate:)]) {
-        [scene performUpdate:^(FBSMutableSceneSettings *settings, id ctx) { mutate(settings); }];
-    } else if ([scene respondsToSelector:@selector(updateSettings:withTransitionContext:)]) {
-        FBSMutableSceneSettings *copy = [scene.settings mutableCopy];
-        if (copy) { mutate(copy); [scene updateSettings:copy withTransitionContext:nil]; }
+    @try {
+        if ([scene respondsToSelector:@selector(updateSettingsWithBlock:)]) {
+            [scene updateSettingsWithBlock:mutate];
+        } else if ([scene respondsToSelector:@selector(performUpdate:)]) {
+            [scene performUpdate:^(FBSMutableSceneSettings *settings, id ctx) { mutate(settings); }];
+        } else if ([scene respondsToSelector:@selector(updateSettings:withTransitionContext:)]) {
+            FBSMutableSceneSettings *copy = [scene.settings mutableCopy];
+            if (copy) { mutate(copy); [scene updateSettings:copy withTransitionContext:nil]; }
+        }
+    } @catch (NSException *e) {
+        NSLog(@"[HoBang] applySceneSettings error: %@", e);
     }
 }
 
@@ -236,9 +246,11 @@ static NSString *const kHBPresenterPrefix = @"com.hobang.presenter.";
     if (!presView) return;
 
     for (UIView *sub in containerView.subviews) [sub removeFromSuperview];
+    CGFloat cw = containerView.bounds.size.width > 1.0 ? containerView.bounds.size.width : targetFrame.size.width;
+    CGFloat ch = containerView.bounds.size.height > 1.0 ? containerView.bounds.size.height : targetFrame.size.height;
     presView.transform = CGAffineTransformIdentity;
     presView.bounds = virtualFrame;
-    presView.center = CGPointMake(containerView.bounds.size.width * 0.5, containerView.bounds.size.height * 0.5);
+    presView.center = CGPointMake(cw * 0.5, ch * 0.5);
     presView.transform = CGAffineTransformMakeScale(scale, scale);
     presView.userInteractionEnabled = YES;
     [containerView addSubview:presView];

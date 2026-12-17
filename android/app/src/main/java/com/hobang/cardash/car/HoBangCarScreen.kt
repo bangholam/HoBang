@@ -43,45 +43,55 @@ class HoBangCarScreen(carContext: CarContext) : Screen(carContext), DefaultLifec
             releasePresentation()
 
             val surface = surfaceContainer.surface ?: return
+            if (!surface.isValid) return
             surfaceWidth = surfaceContainer.width.coerceAtLeast(320)
             surfaceHeight = surfaceContainer.height.coerceAtLeast(200)
             val dpi = surfaceContainer.dpi.coerceIn(120, 480)
 
             val dm = carContext.getSystemService(Context.DISPLAY_SERVICE) as? DisplayManager ?: return
-            val vd = dm.createVirtualDisplay(
-                "HoBangCarDisplay",
-                surfaceWidth,
-                surfaceHeight,
-                dpi,
-                surface,
-                DisplayManager.VIRTUAL_DISPLAY_FLAG_OWN_CONTENT_ONLY or DisplayManager.VIRTUAL_DISPLAY_FLAG_PRESENTATION
-            )
-            virtualDisplay = vd
+            try {
+                val vd = dm.createVirtualDisplay(
+                    "HoBangCarDisplay",
+                    surfaceWidth,
+                    surfaceHeight,
+                    dpi,
+                    surface,
+                    DisplayManager.VIRTUAL_DISPLAY_FLAG_OWN_CONTENT_ONLY or DisplayManager.VIRTUAL_DISPLAY_FLAG_PRESENTATION
+                )
+                virtualDisplay = vd
 
-            val pres = HoBangCarPresentation(
-                outerContext = carContext,
-                display = vd.display,
-                prefs = prefs
-            ) { paneIndex, packageName ->
-                if (packageName.isNullOrBlank()) {
-                    screenManager.push(HoBangCarAppListScreen(carContext, paneIndex))
-                } else {
-                    val ok = AppLauncher.launchAppInBounds(
-                        context = carContext,
-                        packageName = packageName,
-                        screenBounds = null,
-                        preferAdjacent = (paneIndex > 0),
-                        useFreeformBounds = prefs.useFreeformBounds
-                    )
-                    if (ok) {
-                        val name = AppLauncher.getAppLabel(carContext, packageName)
-                        CarToast.makeText(carContext, "Đang mở: $name", CarToast.LENGTH_SHORT).show()
+                val pres = HoBangCarPresentation(
+                    outerContext = carContext,
+                    display = vd.display,
+                    prefs = prefs
+                ) { paneIndex, packageName ->
+                    if (packageName.isNullOrBlank()) {
+                        screenManager.push(HoBangCarAppListScreen(carContext, paneIndex))
+                    } else {
+                        val ok = AppLauncher.launchAppInBounds(
+                            context = carContext,
+                            packageName = packageName,
+                            screenBounds = null,
+                            preferAdjacent = (paneIndex > 0),
+                            useFreeformBounds = prefs.useFreeformBounds
+                        )
+                        if (ok) {
+                            val name = AppLauncher.getAppLabel(carContext, packageName)
+                            CarToast.makeText(carContext, "Đang mở: $name", CarToast.LENGTH_SHORT).show()
+                        }
                     }
                 }
+                pres.show()
+                pres.updateNowPlaying(NowPlayingBus.current)
+                presentation = pres
+            } catch (_: Exception) {
+                releasePresentation()
+                CarToast.makeText(
+                    carContext,
+                    "HoBang: Dùng thanh nút trên để chọn app & chia màn hình",
+                    CarToast.LENGTH_SHORT
+                ).show()
             }
-            pres.show()
-            pres.updateNowPlaying(NowPlayingBus.current)
-            presentation = pres
         }
 
         override fun onVisibleAreaChanged(visibleArea: Rect) {

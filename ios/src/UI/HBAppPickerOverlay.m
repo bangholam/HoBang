@@ -121,24 +121,30 @@
     HBPreferences *prefs = [HBPreferences sharedInstance];
     NSMutableArray<HBAppEntry *> *list = [NSMutableArray array];
 
-    Class lsClass = objc_getClass("LSApplicationWorkspace");
-    NSArray<LSApplicationProxy *> *proxies = nil;
-    if (lsClass && [lsClass respondsToSelector:@selector(defaultWorkspace)]) {
-        LSApplicationWorkspace *ws = [lsClass defaultWorkspace];
-        if ([ws respondsToSelector:@selector(allInstalledApplications)]) proxies = [ws allInstalledApplications];
-        else if ([ws respondsToSelector:@selector(allApplications)]) proxies = [ws allApplications];
-    }
+    @try {
+        Class lsClass = objc_getClass("LSApplicationWorkspace");
+        NSArray<LSApplicationProxy *> *proxies = nil;
+        if (lsClass && [lsClass respondsToSelector:@selector(defaultWorkspace)]) {
+            LSApplicationWorkspace *ws = [lsClass defaultWorkspace];
+            if ([ws respondsToSelector:@selector(allInstalledApplications)]) proxies = [ws allInstalledApplications];
+            else if ([ws respondsToSelector:@selector(allApplications)]) proxies = [ws allApplications];
+        }
 
-    for (LSApplicationProxy *p in proxies) {
-        NSString *bid = [p respondsToSelector:@selector(applicationIdentifier)] ? p.applicationIdentifier : p.bundleIdentifier;
-        if (bid.length == 0) continue;
-        if ([p respondsToSelector:@selector(appTags)] && [p.appTags containsObject:@"hidden"]) continue;
-        if (![prefs isAppEnabledForCarPlay:bid]) continue;
+        for (LSApplicationProxy *p in proxies) {
+            NSString *bid = nil;
+            if ([p respondsToSelector:@selector(applicationIdentifier)]) bid = p.applicationIdentifier;
+            else if ([p respondsToSelector:@selector(bundleIdentifier)]) bid = p.bundleIdentifier;
+            if (bid.length == 0) continue;
+            if ([p respondsToSelector:@selector(appTags)] && [p.appTags containsObject:@"hidden"]) continue;
+            if (![prefs isAppEnabledForCarPlay:bid]) continue;
 
-        HBAppEntry *e = [[HBAppEntry alloc] init];
-        e.bundleIdentifier = bid;
-        e.displayName = ([p respondsToSelector:@selector(localizedName)] && p.localizedName.length > 0) ? p.localizedName : bid;
-        [list addObject:e];
+            HBAppEntry *e = [[HBAppEntry alloc] init];
+            e.bundleIdentifier = bid;
+            e.displayName = ([p respondsToSelector:@selector(localizedName)] && p.localizedName.length > 0) ? p.localizedName : bid;
+            [list addObject:e];
+        }
+    } @catch (NSException *e) {
+        NSLog(@"[HoBang] reloadAppsForPaneIndex error: %@", e);
     }
 
     [list sortUsingComparator:^NSComparisonResult(HBAppEntry *a, HBAppEntry *b) {

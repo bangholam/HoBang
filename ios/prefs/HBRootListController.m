@@ -9,7 +9,8 @@ extern char **environ;
 @implementation HBRootListController
 
 - (NSString *)prefsFilePath {
-    return ROOT_PATH_NS(@"/var/mobile/Library/Preferences/com.hobang.carplay.prefs.plist");
+    // /var/mobile/Library/Preferences luôn có quyền ghi từ ứng dụng Cài đặt trên cả Rootless & Rootful
+    return @"/var/mobile/Library/Preferences/com.hobang.carplay.prefs.plist";
 }
 
 - (NSMutableDictionary *)loadPrefsDictionary {

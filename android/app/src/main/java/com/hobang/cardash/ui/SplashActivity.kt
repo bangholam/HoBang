@@ -20,6 +20,7 @@ import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import com.hobang.cardash.R
 import com.hobang.cardash.core.AppPrefs
+import com.hobang.cardash.core.UpdateChecker
 
 /**
  * Màn hình khởi động HoBang v1.3:
@@ -143,10 +144,11 @@ class SplashActivity : AppCompatActivity() {
 
         val statusLabel = TextView(this).apply {
             val modeTxt = if (palette.isLight) "Ban ngày" else "Ban đêm"
+            val ver = UpdateChecker.getCurrentVersionName(this@SplashActivity)
             text = if (prefs.isLowRamActive) {
                 "LITE MODE • RAM ${prefs.deviceRamMB} MB • $modeTxt"
             } else {
-                "v1.5 • $modeTxt"
+                "v$ver • $modeTxt"
             }
             setTextColor(if (prefs.isLowRamActive) palette.accentGreen else palette.textSecondary)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)

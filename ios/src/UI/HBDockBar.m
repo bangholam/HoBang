@@ -89,7 +89,8 @@
         [_lockBtn addTarget:self action:@selector(onLock) forControlEvents:UIControlEventTouchUpInside];
         [self addSubview:_lockBtn];
 
-        _hideBtn = [self makeSymbolButton:@"arrow.left.to.line.compact" pointSize:14.0];
+        // Dùng SF Symbol tương thích 100% từ iOS 13 đến iOS 18
+        _hideBtn = [self makeSymbolButton:@"arrow.down.right.and.arrow.up.left" pointSize:13.5];
         [_hideBtn addTarget:self action:@selector(onMinimize) forControlEvents:UIControlEventTouchUpInside];
         [self addSubview:_hideBtn];
 
@@ -107,6 +108,9 @@
     UIButton *btn = [UIButton buttonWithType:UIButtonTypeSystem];
     UIImageSymbolConfiguration *cfg = [UIImageSymbolConfiguration configurationWithPointSize:pt weight:UIImageSymbolWeightSemibold];
     UIImage *img = [UIImage systemImageNamed:symbol withConfiguration:cfg];
+    if (!img) {
+        img = [UIImage systemImageNamed:@"circle.fill" withConfiguration:cfg];
+    }
     [btn setImage:img forState:UIControlStateNormal];
     btn.layer.cornerRadius = 11.0;
     return btn;

@@ -3,6 +3,7 @@ package com.hobang.cardash.car
 import androidx.car.app.CarContext
 import androidx.car.app.CarToast
 import androidx.car.app.Screen
+import androidx.car.app.constraints.ConstraintManager
 import androidx.car.app.model.Action
 import androidx.car.app.model.ItemList
 import androidx.car.app.model.ListTemplate
@@ -14,10 +15,19 @@ import com.hobang.cardash.core.AppPrefs
 import com.hobang.cardash.core.LayoutMode
 import kotlin.math.roundToInt
 
+private fun resolveCarListLimit(carContext: CarContext): Int {
+    return try {
+        val cm = carContext.getCarService(ConstraintManager::class.java)
+        cm.getContentLimit(ConstraintManager.CONTENT_LIMIT_TYPE_LIST).coerceIn(6, 12)
+    } catch (_: Exception) {
+        6
+    }
+}
+
 /**
  * Màn hình chọn bố cục gốc trên Android Auto:
- * - Phần trên: Setup chia màn hình gần nhất (khôi phục 1 chạm).
- * - Phần dưới: 6 kiểu chia màn hình chuẩn (không trùng lặp).
+ * - Luôn tuân thủ giới hạn dòng an toàn của xe (ConstraintManager, tối thiểu 6 dòng) để không bao giờ bị văng app!
+ * - Hiển thị Setup chia màn hình gần nhất + 6 kiểu chia màn hình chuẩn.
  */
 class HoBangCarLayoutScreen(carContext: CarContext) : Screen(carContext) {
 
@@ -25,15 +35,28 @@ class HoBangCarLayoutScreen(carContext: CarContext) : Screen(carContext) {
 
     override fun onGetTemplate(): Template {
         val maxPanes = prefs.effectiveMaxPanes
+        val hostLimit = resolveCarListLimit(carContext)
         val templateBuilder = ListTemplate.Builder()
             .setTitle("HoBang • Chia màn hình")
             .setHeaderAction(Action.BACK)
 
-        // 1. Setup chia màn hình gần nhất
+        val allowed = LayoutMode.values().filter { it.paneCount <= maxPanes }
         val recents = prefs.getRecentSetups().filter { it.layoutMode.paneCount <= maxPanes }
-        if (recents.isNotEmpty()) {
+
+        // Tính ngân sách dòng để tổng số dòng KHÔNG BAO GIỜ vượt quá hostLimit của màn hình xe
+        val recentBudget = if (recents.isNotEmpty() && hostLimit > allowed.size) {
+            (hostLimit - allowed.size).coerceAtMost(3)
+        } else if (recents.isNotEmpty() && hostLimit == 6) {
+            // Trên xe giới hạn cứng 6 dòng: giữ 1 setup gần nhất + 5 kiểu phổ biến nhất
+            1
+        } else {
+            0
+        }
+        val layoutBudget = (hostLimit - recentBudget).coerceAtLeast(1)
+
+        if (recentBudget > 0) {
             val recentListBuilder = ItemList.Builder()
-            for (setup in recents.take(3)) {
+            for (setup in recents.take(recentBudget)) {
                 val pct = (setup.primaryRatio * 100f).roundToInt()
                 val ratioTag = if (setup.layoutMode.paneCount > 1) " ($pct/${100 - pct}%)" else ""
                 val appsSummary = setup.panePackages.take(setup.layoutMode.paneCount)
@@ -58,10 +81,8 @@ class HoBangCarLayoutScreen(carContext: CarContext) : Screen(carContext) {
             )
         }
 
-        // 2. 6 kiểu chia màn hình chuẩn
         val layoutListBuilder = ItemList.Builder()
-        val allowed = LayoutMode.values().filter { it.paneCount <= maxPanes }
-        for (mode in allowed) {
+        for (mode in allowed.take(layoutBudget)) {
             val activeMark = if (mode == prefs.layoutMode) " ✓" else ""
             layoutListBuilder.addItem(
                 Row.Builder()
@@ -97,9 +118,10 @@ class HoBangCarAppListScreen(
     override fun onGetTemplate(): Template {
         val apps = AppLauncher.loadInstalledApps(carContext, onlyAllowed = true, prefs = prefs)
         val paneCount = prefs.layoutMode.paneCount.coerceAtMost(prefs.effectiveMaxPanes)
+        val hostLimit = resolveCarListLimit(carContext)
         val listBuilder = ItemList.Builder()
+        var usedRows = 0
 
-        // Nút chuyển nhanh ô muốn gán (Ô 1 -> Ô 2 -> ...)
         if (paneCount > 1) {
             val nextPane = (targetPaneIndex + 1) % paneCount
             listBuilder.addItem(
@@ -112,11 +134,11 @@ class HoBangCarAppListScreen(
                     }
                     .build()
             )
+            usedRows++
         }
 
-        // Android Auto giới hạn số dòng hiển thị an toàn khi lái xe (~6-12 dòng tùy xe)
-        val maxItems = 10
-        for (app in apps.take(maxItems)) {
+        val appBudget = (hostLimit - usedRows).coerceAtLeast(1)
+        for (app in apps.take(appBudget)) {
             listBuilder.addItem(
                 Row.Builder()
                     .setTitle(app.label)

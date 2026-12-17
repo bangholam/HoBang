@@ -21,10 +21,12 @@ import androidx.recyclerview.widget.RecyclerView
 import com.hobang.cardash.core.AppLauncher
 import com.hobang.cardash.core.AppPrefs
 import com.hobang.cardash.core.InstalledApp
+import com.hobang.cardash.core.ThemePalette
 
 class AppSelectorActivity : AppCompatActivity() {
 
     private lateinit var prefs: AppPrefs
+    private lateinit var palette: ThemePalette
     private lateinit var adapter: AppListAdapter
     private var allApps: List<InstalledApp> = emptyList()
     private val enabledSet = HashSet<String>()
@@ -35,11 +37,12 @@ class AppSelectorActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         prefs = AppPrefs(this)
+        palette = prefs.currentPalette()
         enabledSet.addAll(prefs.getEnabledPackages())
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.parseColor("#0A0B0F"))
+            setBackgroundColor(palette.bg)
             setPadding(dp(12), dp(12), dp(12), dp(12))
         }
 
@@ -68,7 +71,7 @@ class AppSelectorActivity : AppCompatActivity() {
 
         val titleView = TextView(this).apply {
             text = "Chọn ứng dụng cho HoBang"
-            setTextColor(Color.WHITE)
+            setTextColor(palette.textPrimary)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
             typeface = Typeface.DEFAULT_BOLD
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
@@ -82,14 +85,14 @@ class AppSelectorActivity : AppCompatActivity() {
         // Search input
         val searchBox = EditText(this).apply {
             hint = "Tìm ứng dụng (Google Maps, YouTube, Zing MP3...)"
-            setHintTextColor(Color.parseColor("#7D8598"))
-            setTextColor(Color.WHITE)
+            setHintTextColor(palette.textSecondary)
+            setTextColor(palette.textPrimary)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
             setSingleLine(true)
             background = GradientDrawable().apply {
-                setColor(Color.parseColor("#161922"))
+                setColor(palette.surface)
                 cornerRadius = dp(10).toFloat()
-                setStroke(dp(1), Color.parseColor("#2E3342"))
+                setStroke(dp(1), palette.border)
             }
             setPadding(dp(12), dp(10), dp(12), dp(10))
             layoutParams = LinearLayout.LayoutParams(
@@ -156,8 +159,9 @@ class AppSelectorActivity : AppCompatActivity() {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
                 background = GradientDrawable().apply {
-                    setColor(Color.parseColor("#14161D"))
+                    setColor(palette.surface)
                     cornerRadius = dp(10).toFloat()
+                    setStroke(dp(1), palette.border)
                 }
                 setPadding(dp(10), dp(8), dp(12), dp(8))
                 layoutParams = RecyclerView.LayoutParams(
@@ -180,7 +184,7 @@ class AppSelectorActivity : AppCompatActivity() {
 
             val label = TextView(parent.context).apply {
                 id = 2002
-                setTextColor(Color.WHITE)
+                setTextColor(palette.textPrimary)
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
                 typeface = Typeface.DEFAULT_BOLD
                 maxLines = 1
@@ -189,7 +193,7 @@ class AppSelectorActivity : AppCompatActivity() {
 
             val pkg = TextView(parent.context).apply {
                 id = 2003
-                setTextColor(Color.parseColor("#8D96AA"))
+                setTextColor(palette.textSecondary)
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END

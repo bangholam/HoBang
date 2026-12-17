@@ -324,8 +324,12 @@ class DashboardActivity : AppCompatActivity(), PaneCardView.Listener {
                             val am = getSystemService(Context.AUDIO_SERVICE) as? AudioManager
                             val maxV = (am?.getStreamMaxVolume(AudioManager.STREAM_MUSIC) ?: 15).coerceAtLeast(1)
                             val newVol = (target * maxV).roundToInt().coerceIn(0, maxV)
-                            am?.setStreamVolume(AudioManager.STREAM_MUSIC, newVol, 0)
-                            showHudPill("Âm lượng: ${(newVol * 100 / maxV)}%")
+                            try {
+                                am?.setStreamVolume(AudioManager.STREAM_MUSIC, newVol, 0)
+                                showHudPill("Âm lượng: ${(newVol * 100 / maxV)}%")
+                            } catch (_: SecurityException) {
+                                showHudPill("Không thể đổi âm lượng khi đang bật Không làm phiền")
+                            }
                         }
                         return true
                     }

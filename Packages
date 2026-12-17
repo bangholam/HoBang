@@ -1,14 +1,14 @@
 Package: com.hobang.carplay
-Version: 1.5.2
+Version: 1.5.4
 Architecture: iphoneos-arm
 Maintainer: HoBang Developer
 Installed-Size: 704
 Depends: mobilesubstrate (>= 0.9.5000), preferenceloader
-Filename: ./debs/HoBang_iOS_Rootful_Sileo.deb
-Size: 97692
-MD5sum: eab1f6a95af1447ebc7163fa50eb6351
-SHA1: 619069c74aba3316bf2bb32884ace8c6abbe1e34
-SHA256: 175d428cdd564ece6bec7f47049e458f246b58f0206490c8611f7047ad3129dc
+Filename: debs/HoBang_iOS_Rootful_Sileo.deb
+Size: 97862
+MD5sum: 77c26b50758cfd6b660b31a4a87d1d51
+SHA1: 8faa6e3c7d8fbd80587115cdce0145050880afcc
+SHA256: 4e3a2a91dc366928e232fe52448c28c37716549fdfaa1ca58fad2162c75eb9a9
 Section: Tweaks
 Description: HoBang CarPlay Cockpit sieu nhe cho iOS Jailbreak (Sileo). Ho tro chay ung dung iPhone tren man hinh zin CarPlay, 6 kieu chia man hinh + Setup gan nhat, man hinh chao HoBang, GPS toc do, Ngủ sau tiet kiem pin va che do LITE cho may RAM 2GB.
 Tag: compatible_min::ios13.0, compatible_max::ios18.9
@@ -17,16 +17,16 @@ Name: HoBang
 Sileodepiction: https://bangholam.github.io/HoBang/depictions/com.hobang.carplay.json
 
 Package: com.hobang.carplay
-Version: 1.5.2
+Version: 1.5.4
 Architecture: iphoneos-arm64
 Maintainer: HoBang Developer
 Installed-Size: 704
 Depends: mobilesubstrate (>= 0.9.5000), preferenceloader
-Filename: ./debs/HoBang_iOS_Rootless_Sileo.deb
-Size: 97778
-MD5sum: aaaac9ae2d9613c080babe38a9a4b3a8
-SHA1: 70787aff8812ca7c7c33980afb496506736293a2
-SHA256: 1ae83e8305af4dd7c64f7fb4b4d280eef068a998ae16161519ef22a4154028ee
+Filename: debs/HoBang_iOS_Rootless_Sileo.deb
+Size: 97582
+MD5sum: 125cb35a2a5737485e33db0fc8c8281f
+SHA1: 5686ef1d6bc174daa21246c0b081582ae523f753
+SHA256: 0e4945aeeeb05c561210b8a3f73962b054f60c0380267c2222befffb271ddaa0
 Section: Tweaks
 Description: HoBang CarPlay Cockpit sieu nhe cho iOS Jailbreak (Sileo). Ho tro chay ung dung iPhone tren man hinh zin CarPlay, 6 kieu chia man hinh + Setup gan nhat, man hinh chao HoBang, GPS toc do, Ngủ sau tiet kiem pin va che do LITE cho may RAM 2GB.
 Tag: compatible_min::ios13.0, compatible_max::ios18.9

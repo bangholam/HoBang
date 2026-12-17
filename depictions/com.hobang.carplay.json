@@ -9,7 +9,7 @@
       "views": [
         {
           "class": "DepictionHeaderView",
-          "title": "HoBang CarPlay v1.5.2"
+          "title": "HoBang CarPlay v1.5.4"
         },
         {
           "class": "DepictionMarkdownView",
@@ -23,11 +23,11 @@
       "views": [
         {
           "class": "DepictionSubheaderView",
-          "title": "v1.5.2"
+          "title": "v1.5.4"
         },
         {
           "class": "DepictionMarkdownView",
-          "markdown": "- Hỗ trợ cả Rootless (iOS 15-18) và Rootful (iOS 13-14).\n- Tự động biên dịch & phát hành liên tục qua GitHub Actions."
+          "markdown": "- Hỗ trợ Rootless (iOS 15-18), Rootful (iOS 13-14) và RootHide.\n- Tự động biên dịch & phát hành liên tục qua GitHub Actions."
         }
       ]
     }

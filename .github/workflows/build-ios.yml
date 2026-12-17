@@ -34,13 +34,13 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y build-essential curl git unzip zip perl fakeroot rsync dpkg-dev xz-utils apt-utils zstd python3 libz3-dev libxml2 libncurses6
 
-      - name: Install Theos + L1ghtmann LLVM 19 Toolchain (arm64e New ABI + ld64 956.6)
+      - name: Install Theos + Apple Swift 6.1 Clang (arm64e ObjC PAC) + L1ghtmann ld64 956.6
         env:
           CI: true
           THEOS: /home/runner/theos
         run: |
           git clone --recursive --depth 1 https://github.com/theos/theos.git "$THEOS"
-          mkdir -p "$THEOS/sdks" "$THEOS/toolchain/linux/iphone" /tmp/tc_unpack
+          mkdir -p "$THEOS/sdks" "$THEOS/toolchain/linux/iphone" /tmp/tc_unpack && sudo mkdir -p /opt/swift
           curl -fsSL "https://github.com/theos/sdks/releases/latest/download/iPhoneOS16.5.sdk.tar.xz" -o /tmp/sdk.tar.xz
           tar -xf /tmp/sdk.tar.xz -C "$THEOS/sdks/"
           curl -fsSL "https://github.com/L1ghtmann/llvm-project/releases/download/main-update_3-eabca92/iOSToolchain-x86_64.tar.xz" -o /tmp/toolchain.tar.xz
@@ -54,9 +54,26 @@ jobs:
             mv "$(dirname "$BIN_DIR")"/* "$THEOS/toolchain/linux/iphone/"
           fi
           rm -rf /tmp/tc_unpack /tmp/toolchain.tar.xz /tmp/sdk.tar.xz
-          # Remove Linux host libcxx headers so clang uses iPhoneOS16.5.sdk/usr/include/c++/v1
           rm -rf "$THEOS/toolchain/linux/iphone/include/c++"
-          ls -la "$THEOS/toolchain/linux/iphone/bin" | head -n 25
+
+          # Install official Swift 6.1 Ubuntu 24.04 toolchain (swiftlang/llvm-project Apple Clang with full arm64e ObjC PAC!)
+          curl -fsSL "https://download.swift.org/swift-6.1-release/ubuntu2404/swift-6.1-RELEASE/swift-6.1-RELEASE-ubuntu24.04.tar.gz" -o /tmp/swift61.tar.gz
+          sudo tar -xzf /tmp/swift61.tar.gz --strip-components=1 -C /opt/swift
+          rm -f /tmp/swift61.tar.gz
+          sudo rm -rf /opt/swift/usr/include/c++
+
+          # Wrap clang / clang++ to use Apple Swift 6.1 Clang + L1ghtmann ld64 956.6 / cctools
+          rm -f "$THEOS/toolchain/linux/iphone/bin/clang" "$THEOS/toolchain/linux/iphone/bin/clang++"
+          cat <<'WRAP' > "$THEOS/toolchain/linux/iphone/bin/clang"
+          #!/usr/bin/env bash
+          exec /opt/swift/usr/bin/clang -B /home/runner/theos/toolchain/linux/iphone/bin "$@"
+          WRAP
+          cat <<'WRAP' > "$THEOS/toolchain/linux/iphone/bin/clang++"
+          #!/usr/bin/env bash
+          exec /opt/swift/usr/bin/clang++ -B /home/runner/theos/toolchain/linux/iphone/bin "$@"
+          WRAP
+          chmod +x "$THEOS/toolchain/linux/iphone/bin/clang" "$THEOS/toolchain/linux/iphone/bin/clang++"
+
           "$THEOS/toolchain/linux/iphone/bin/clang" --version
           "$THEOS/toolchain/linux/iphone/bin/clang" -target arm64e-apple-ios15.0 -### -x objective-c -c /dev/null 2>&1 | grep -E "cc1|ptrauth" || true
           echo "THEOS=$THEOS" >> $GITHUB_ENV

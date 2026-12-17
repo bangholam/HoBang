@@ -18,7 +18,8 @@ concurrency:
 
 jobs:
   build-ios:
-    runs-on: ubuntu-24.04
+    runs-on: macos-15-intel
+    timeout-minutes: 15
     steps:
       - name: Checkout HoBang
         uses: actions/checkout@v4
@@ -27,61 +28,30 @@ jobs:
         run: |
           IOS_VER="1.5.${GITHUB_RUN_NUMBER}"
           echo "HOBANG_IOS_VERSION=${IOS_VER}" >> $GITHUB_ENV
-          echo "Building iOS HoBang v${IOS_VER}"
+          echo "Building iOS HoBang v${IOS_VER} with native Apple Xcode Clang"
 
-      - name: Install build dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y build-essential curl git unzip zip perl fakeroot rsync dpkg-dev xz-utils apt-utils zstd python3 libz3-dev libxml2 libncurses6
-
-      - name: Install Theos + Apple Swift 6.1 Clang (arm64e ObjC PAC) + L1ghtmann ld64 956.6
+      - name: Install Theos + Apple Xcode Dependencies (arm64e ObjC PAC DA)
         env:
           CI: true
-          THEOS: /home/runner/theos
+          THEOS: /Users/runner/theos
+          HOMEBREW_NO_AUTO_UPDATE: 1
+          HOMEBREW_NO_INSTALL_CLEANUP: 1
         run: |
+          brew install ldid dpkg xz zstd
           git clone --recursive --depth 1 https://github.com/theos/theos.git "$THEOS"
-          mkdir -p "$THEOS/sdks" "$THEOS/toolchain/linux/iphone" /tmp/tc_unpack && sudo mkdir -p /opt/swift
+          mkdir -p "$THEOS/sdks"
           curl -fsSL "https://github.com/theos/sdks/releases/latest/download/iPhoneOS16.5.sdk.tar.xz" -o /tmp/sdk.tar.xz
           tar -xf /tmp/sdk.tar.xz -C "$THEOS/sdks/"
-          curl -fsSL "https://github.com/L1ghtmann/llvm-project/releases/download/main-update_3-eabca92/iOSToolchain-x86_64.tar.xz" -o /tmp/toolchain.tar.xz
-          tar -xf /tmp/toolchain.tar.xz -C /tmp/tc_unpack
-          if [ -d /tmp/tc_unpack/bin ]; then
-            mv /tmp/tc_unpack/* "$THEOS/toolchain/linux/iphone/"
-          elif [ -d /tmp/tc_unpack/linux/iphone/bin ]; then
-            mv /tmp/tc_unpack/linux/iphone/* "$THEOS/toolchain/linux/iphone/"
-          else
-            BIN_DIR="$(find /tmp/tc_unpack -maxdepth 3 -name bin -type d | head -n 1)"
-            mv "$(dirname "$BIN_DIR")"/* "$THEOS/toolchain/linux/iphone/"
-          fi
-          rm -rf /tmp/tc_unpack /tmp/toolchain.tar.xz /tmp/sdk.tar.xz
-          rm -rf "$THEOS/toolchain/linux/iphone/include/c++"
-
-          # Install official Swift 6.1 Ubuntu 24.04 toolchain (swiftlang/llvm-project Apple Clang with full arm64e ObjC PAC!)
-          curl -fsSL "https://download.swift.org/swift-6.1-release/ubuntu2404/swift-6.1-RELEASE/swift-6.1-RELEASE-ubuntu24.04.tar.gz" -o /tmp/swift61.tar.gz
-          sudo tar -xzf /tmp/swift61.tar.gz --strip-components=1 -C /opt/swift
-          rm -f /tmp/swift61.tar.gz
-          sudo rm -rf /opt/swift/usr/include/c++
-
-          # Wrap clang / clang++ to use Apple Swift 6.1 Clang + L1ghtmann ld64 956.6 / cctools
-          rm -f "$THEOS/toolchain/linux/iphone/bin/clang" "$THEOS/toolchain/linux/iphone/bin/clang++"
-          cat <<'WRAP' > "$THEOS/toolchain/linux/iphone/bin/clang"
-          #!/usr/bin/env bash
-          exec /opt/swift/usr/bin/clang -B /home/runner/theos/toolchain/linux/iphone/bin "$@"
-          WRAP
-          cat <<'WRAP' > "$THEOS/toolchain/linux/iphone/bin/clang++"
-          #!/usr/bin/env bash
-          exec /opt/swift/usr/bin/clang++ -B /home/runner/theos/toolchain/linux/iphone/bin "$@"
-          WRAP
-          chmod +x "$THEOS/toolchain/linux/iphone/bin/clang" "$THEOS/toolchain/linux/iphone/bin/clang++"
-
-          "$THEOS/toolchain/linux/iphone/bin/clang" --version
-          "$THEOS/toolchain/linux/iphone/bin/clang" -target arm64e-apple-ios15.0 -### -x objective-c -c /dev/null 2>&1 | grep -E "cc1|ptrauth" || true
+          rm -f /tmp/sdk.tar.xz
+          xcrun --sdk iphoneos clang --version
+          xcodebuild -version
           echo "THEOS=$THEOS" >> $GITHUB_ENV
           echo "$THEOS/bin" >> $GITHUB_PATH
-          echo "$THEOS/toolchain/linux/iphone/bin" >> $GITHUB_PATH
 
       - name: Build Rootless & Rootful .deb + Sileo Repo
         working-directory: ios
+        env:
+          COPYFILE_DISABLE: 1
         run: |
           chmod +x scripts/build_all.sh scripts/build_sileo_repo.sh
           ./scripts/build_all.sh
@@ -189,7 +159,7 @@ jobs:
           cp -R ios/sileo-repo/* /tmp/ghp/
           cd /tmp/ghp
           git add -A
-          git diff --cached --quiet || (git commit -m "Update Sileo Repo v${HOBANG_IOS_VERSION} (LLVM 19 arm64e PAC DA)" && git push -u origin gh-pages)
+          git diff --cached --quiet || (git commit -m "Update Sileo Repo v${HOBANG_IOS_VERSION} (Apple Xcode arm64e PAC DA)" && git push -u origin gh-pages)
 
       - name: Upload Sileo .deb Artifacts
         uses: actions/upload-artifact@v4

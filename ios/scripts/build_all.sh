@@ -77,7 +77,7 @@ fi
 "$LDID_BIN" -S "$STAGE_RL/var/jb/Library/MobileSubstrate/DynamicLibraries/HoBang.dylib"
 "$LDID_BIN" -S "$STAGE_RL/var/jb/Library/PreferenceBundles/HoBangPrefs.bundle/HoBangPrefs"
 
-dpkg-deb -Zlzma -b "$STAGE_RL" "$DIST_DIR/HoBang_iOS_Rootless_Sileo.deb"
+dpkg-deb -Zxz -b "$STAGE_RL" "$DIST_DIR/HoBang_iOS_Rootless_Sileo.deb"
 rm -rf "$STAGE_RL"
 
 echo "[*] Kiểm tra nội dung gói Rootless (.deb):"

@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HoBang — Tải APK & Kho Sileo chính thức</title>
+  <style>
+    :root {
+      --bg: #070a12;
+      --card: #111827;
+      --border: #1f2937;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --blue: #2563eb;
+      --green: #16a34a;
+      --purple: #7c3aed;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: radial-gradient(circle at top, #101b36, var(--bg) 60%);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      justify-content: center;
+      padding: 28px 16px 48px;
+    }
+    .wrap { width: 100%; max-width: 680px; }
+    .hero { text-align: center; margin-bottom: 24px; }
+    .badge {
+      display: inline-block;
+      padding: 5px 12px;
+      border-radius: 999px;
+      background: rgba(37,99,235,0.18);
+      border: 1px solid rgba(59,130,246,0.4);
+      color: #93c5fd;
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.4px;
+    }
+    h1 { font-size: 38px; margin: 12px 0 8px; letter-spacing: -0.5px; }
+    .sub { color: var(--muted); font-size: 15px; margin: 0; }
+    .card {
+      background: rgba(17,24,39,0.92);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 20px;
+      margin-bottom: 16px;
+    }
+    .card h2 { margin: 0 0 8px; font-size: 18px; display: flex; align-items: center; gap: 8px; }
+    .card p { margin: 0 0 14px; color: var(--muted); font-size: 14px; line-height: 1.5; }
+    .btn-row { display: flex; flex-wrap: wrap; gap: 10px; }
+    a.btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 12px 18px;
+      border-radius: 12px;
+      text-decoration: none;
+      color: #fff;
+      font-weight: 700;
+      font-size: 14px;
+      transition: transform .12s ease, opacity .12s ease;
+    }
+    a.btn:hover { opacity: 0.92; transform: translateY(-1px); }
+    .btn-blue { background: var(--blue); }
+    .btn-green { background: var(--green); }
+    .btn-purple { background: var(--purple); }
+    .btn-dark { background: #1e293b; border: 1px solid #334155; }
+    .meta {
+      margin-top: 12px;
+      font-size: 12px;
+      color: #94a3b8;
+      background: #0b1120;
+      border: 1px solid #1e293b;
+      border-radius: 10px;
+      padding: 10px 12px;
+      word-break: break-all;
+    }
+    footer { text-align: center; color: #64748b; font-size: 12px; margin-top: 22px; }
+    footer a { color: #93c5fd; text-decoration: none; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="hero">
+      <span class="badge">AUTO-UPDATE CI/CD • ANDROID AUTO &amp; CARPLAY</span>
+      <h1>HoBang</h1>
+      <p class="sub">Ứng dụng chia màn hình ô tô siêu nhẹ — luôn tự động cập nhật bản mới nhất từ GitHub</p>
+    </div>
+
+    <div class="card">
+      <h2>📱 HoBang cho Android (Android Auto &amp; Màn Android)</h2>
+      <p>Hỗ trợ Android 7.0 – 16, tự kiểm tra cập nhật OTA ngay trong app, cài đè nâng cấp không mất cấu hình.</p>
+      <div class="btn-row">
+        <a class="btn btn-green" href="https://github.com/bangholam/HoBang/releases/latest/download/HoBang.apk">Tải HoBang.apk mới nhất</a>
+        <a class="btn btn-dark" href="https://github.com/bangholam/HoBang/releases/latest">Xem tất cả bản phát hành</a>
+      </div>
+      <div class="meta" id="android-meta">Đang kiểm tra phiên bản mới nhất...</div>
+    </div>
+
+    <div class="card">
+      <h2>🍎 HoBang cho iOS Jailbreak (CarPlay qua Sileo)</h2>
+      <p>Thêm nguồn Sileo 1 lần để tự nhận cập nhật mỗi khi bạn sửa code trên GitHub, hoặc tải trực tiếp file <code>.deb</code>:</p>
+      <div class="btn-row">
+        <a class="btn btn-purple" href="sileo://source/https://bangholam.github.io/HoBang/">Thêm vào Sileo (1 chạm)</a>
+        <a class="btn btn-blue" href="https://github.com/bangholam/HoBang/releases/latest/download/HoBang_iOS_Rootless_Sileo.deb">Tải .deb Rootless (iOS 15–18)</a>
+        <a class="btn btn-dark" href="https://github.com/bangholam/HoBang/releases/latest/download/HoBang_iOS_Rootful_Sileo.deb">Tải .deb Rootful (iOS 13–14)</a>
+      </div>
+      <div class="meta">Nguồn Sileo Repo: <strong>https://bangholam.github.io/HoBang/</strong></div>
+    </div>
+
+    <footer>
+      Mã nguồn &amp; tự động biên dịch tại <a href="https://github.com/bangholam/HoBang">github.com/bangholam/HoBang</a>
+    </footer>
+  </div>
+
+  <script>
+    fetch('version.json?t=' + Date.now())
+      .then(r => r.ok ? r.json() : null)
+      .then(d => {
+        const el = document.getElementById('android-meta');
+        if (!d) { el.textContent = 'Phiên bản mới nhất luôn có tại GitHub Releases.'; return; }
+        el.textContent = 'Bản mới nhất: v' + (d.versionName || '1.5.0') + ' (build ' + (d.versionCode || '') + ') • ' + (d.updatedAt || '');
+      })
+      .catch(() => {
+        document.getElementById('android-meta').textContent = 'Phiên bản mới nhất luôn có tại GitHub Releases.';
+      });
+  </script>
+</body>
+</html>

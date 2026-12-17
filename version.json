@@ -1,0 +1,7 @@
+{
+  "versionCode": 151,
+  "versionName": "1.5.1",
+  "apkUrl": "https://github.com/bangholam/HoBang/releases/latest/download/HoBang.apk",
+  "notes": "Add GitHub Actions workflow for building Android APK ",
+  "updatedAt": "2026-12-17 00:45 UTC"
+}

@@ -32,7 +32,7 @@ jobs:
       - name: Install build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential curl git unzip zip perl fakeroot rsync dpkg-dev xz-utils
+          sudo apt-get install -y build-essential curl git unzip zip perl fakeroot rsync dpkg-dev xz-utils apt-utils zstd
 
       - name: Install Theos (Linux iOS Toolchain + SDK)
         env:
@@ -55,7 +55,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           gh release view latest >/dev/null 2>&1 || gh release create latest --title "HoBang — Bản mới nhất (Android & iOS)" --notes "Tự động biên dịch liên tục từ mã nguồn GitHub."
-          gh release upload latest ios/dist/HoBang_iOS_Rootless_Sileo.deb ios/dist/HoBang_iOS_Rootful_Sileo.deb --clobber
+          gh release upload latest ios/dist/*.deb --clobber
 
       - name: Publish Sileo APT Repo to gh-pages
         env:

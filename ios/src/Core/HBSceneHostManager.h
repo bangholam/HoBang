@@ -30,6 +30,7 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)detachAppWithBundleID:(NSString *)bundleID suspendProcess:(BOOL)suspend;
 - (void)handleLowMemoryKeepPrimaryBundleID:(nullable NSString *)primaryBundleID;
 - (void)detachAllApps;
+- (BOOL)isHostingBundleID:(nullable NSString *)bundleID;
 
 @end
 

@@ -1,0 +1,86 @@
+name: Build HoBang iOS (.deb + Sileo Auto-Update Repo)
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'ios/**'
+      - 'pages/**'
+      - '.github/workflows/build-ios.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: hobang-publish
+  cancel-in-progress: false
+
+jobs:
+  build-ios:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout HoBang
+        uses: actions/checkout@v4
+
+      - name: Compute auto-increment version
+        run: |
+          IOS_VER="1.5.${GITHUB_RUN_NUMBER}"
+          echo "HOBANG_IOS_VERSION=${IOS_VER}" >> $GITHUB_ENV
+          echo "Building iOS HoBang v${IOS_VER}"
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential curl git unzip zip perl fakeroot rsync dpkg-dev xz-utils
+
+      - name: Install Theos (Linux iOS Toolchain + SDK)
+        env:
+          CI: true
+          THEOS: /home/runner/theos
+        run: |
+          bash -c "$(curl -fsSL https://raw.githubusercontent.com/theos/theos/master/bin/install-theos)" < /dev/null
+          echo "THEOS=/home/runner/theos" >> $GITHUB_ENV
+          echo "/home/runner/theos/bin" >> $GITHUB_PATH
+
+      - name: Build Rootless & Rootful .deb + Sileo Repo
+        working-directory: ios
+        run: |
+          chmod +x scripts/build_all.sh scripts/build_sileo_repo.sh
+          ./scripts/build_all.sh
+          ./scripts/build_sileo_repo.sh
+
+      - name: Publish .deb files to GitHub Release (latest)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release view latest >/dev/null 2>&1 || gh release create latest --title "HoBang — Bản mới nhất (Android & iOS)" --notes "Tự động biên dịch liên tục từ mã nguồn GitHub."
+          gh release upload latest ios/dist/HoBang_iOS_Rootless_Sileo.deb ios/dist/HoBang_iOS_Rootful_Sileo.deb --clobber
+
+      - name: Publish Sileo APT Repo to gh-pages
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          git config --global user.name "HoBang Bot"
+          git config --global user.email "actions@github.com"
+          rm -rf /tmp/ghp && mkdir -p /tmp/ghp
+          if ! git clone --depth 1 --branch gh-pages "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" /tmp/ghp 2>/dev/null; then
+            cd /tmp/ghp && git init && git checkout -b gh-pages
+            git remote add origin "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          fi
+          cd "${GITHUB_WORKSPACE}"
+          cp pages/index.html /tmp/ghp/index.html
+          touch /tmp/ghp/.nojekyll
+          rm -rf /tmp/ghp/debs /tmp/ghp/depictions
+          cp -R ios/sileo-repo/* /tmp/ghp/
+          cd /tmp/ghp
+          git add -A
+          git diff --cached --quiet || (git commit -m "Update Sileo Repo v${HOBANG_IOS_VERSION}" && git push -u origin gh-pages)
+
+      - name: Upload Sileo .deb Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: HoBang-iOS-Sileo-Debs
+          path: |
+            ios/dist/*.deb
+            ios/sileo-repo/**

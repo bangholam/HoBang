@@ -18,7 +18,7 @@ concurrency:
 
 jobs:
   build-ios:
-    runs-on: macos-15
+    runs-on: ubuntu-24.04
     steps:
       - name: Checkout HoBang
         uses: actions/checkout@v4
@@ -27,23 +27,21 @@ jobs:
         run: |
           IOS_VER="1.5.${GITHUB_RUN_NUMBER}"
           echo "HOBANG_IOS_VERSION=${IOS_VER}" >> $GITHUB_ENV
-          echo "Building iOS HoBang v${IOS_VER} with Apple Xcode on macOS-15"
+          echo "Building iOS HoBang v${IOS_VER}"
 
-      - name: Install build tools (ldid, dpkg, xz, zstd)
+      - name: Install build dependencies
         run: |
-          brew install ldid dpkg xz zstd
+          sudo apt-get update
+          sudo apt-get install -y build-essential curl git unzip zip perl fakeroot rsync dpkg-dev xz-utils apt-utils zstd python3
 
-      - name: Setup Theos and iPhoneOS16.5.sdk (Apple Xcode arm64e New PAC ABI)
+      - name: Install Theos (Linux iOS Toolchain + SDK)
+        env:
+          CI: true
+          THEOS: /home/runner/theos
         run: |
-          git clone --recursive --depth 1 https://github.com/theos/theos.git "$HOME/theos"
-          mkdir -p "$HOME/theos/sdks"
-          curl -fsSL "https://github.com/theos/sdks/releases/latest/download/iPhoneOS16.5.sdk.tar.xz" -o /tmp/iPhoneOS16.5.sdk.tar.xz
-          tar -xf /tmp/iPhoneOS16.5.sdk.tar.xz -C "$HOME/theos/sdks/"
-          ls -la "$HOME/theos/sdks"
-          xcode-select -p
-          clang --version
-          echo "THEOS=$HOME/theos" >> $GITHUB_ENV
-          echo "$HOME/theos/bin" >> $GITHUB_PATH
+          bash -c "$(curl -fsSL https://raw.githubusercontent.com/theos/theos/master/bin/install-theos)" < /dev/null
+          echo "THEOS=/home/runner/theos" >> $GITHUB_ENV
+          echo "/home/runner/theos/bin" >> $GITHUB_PATH
 
       - name: Build Rootless & Rootful .deb + Sileo Repo
         working-directory: ios
@@ -77,7 +75,7 @@ jobs:
           cp -R ios/sileo-repo/* /tmp/ghp/
           cd /tmp/ghp
           git add -A
-          git diff --cached --quiet || (git commit -m "Update Sileo Repo v${HOBANG_IOS_VERSION} (Apple Xcode arm64e)" && git push -u origin gh-pages)
+          git diff --cached --quiet || (git commit -m "Update Sileo Repo v${HOBANG_IOS_VERSION}" && git push -u origin gh-pages)
 
       - name: Upload Sileo .deb Artifacts
         uses: actions/upload-artifact@v4

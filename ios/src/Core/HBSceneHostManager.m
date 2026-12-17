@@ -24,6 +24,7 @@ static void HBUnblankDisplayServicesIfAvailable(void) {
 @property (nonatomic, strong) NSMutableDictionary<NSString *, HBHostedScene *> *hostedScenes;
 @property (nonatomic, strong) NSMutableDictionary<NSString *, id> *retainedTransactions;
 @property (nonatomic, strong, nullable) FBSDisplayConfiguration *carDisplayConfig;
+@property (nonatomic, assign) NSUInteger presenterSeq;
 @end
 
 @implementation HBSceneHostManager
@@ -101,26 +102,55 @@ static void HBUnblankDisplayServicesIfAvailable(void) {
             }
         }
 
-        // 2. Quét toàn bộ FBSceneManager.sharedInstance.scenes
+        // 2. Quét toàn bộ FBSceneManager (hỗ trợ cả iOS 15-18 scenesPassingTest:/enumerateScenesWithBlock: lẫn iOS 13-14 scenes)
         Class sceneMgrClass = objc_getClass("FBSceneManager");
         if (!sceneMgrClass || ![sceneMgrClass respondsToSelector:@selector(sharedInstance)]) return nil;
 
         FBSceneManager *sceneManager = [sceneMgrClass sharedInstance];
-        if (![sceneManager respondsToSelector:@selector(scenes)]) return nil;
+        NSMutableArray<FBScene *> *allScenes = [NSMutableArray array];
+
+        SEL passTestSel = NSSelectorFromString(@"scenesPassingTest:");
+        SEL enumSel = NSSelectorFromString(@"enumerateScenesWithBlock:");
+        if ([sceneManager respondsToSelector:passTestSel]) {
+            NSSet *set = ((NSSet *(*)(id, SEL, BOOL (^)(id)))objc_msgSend)(sceneManager, passTestSel, ^BOOL(id sc) {
+                return YES;
+            });
+            if (set) [allScenes addObjectsFromArray:set.allObjects];
+        } else if ([sceneManager respondsToSelector:enumSel]) {
+            ((void (*)(id, SEL, void (^)(id, BOOL *)))objc_msgSend)(sceneManager, enumSel, ^(id sc, BOOL *stop) {
+                if (sc) [allScenes addObject:sc];
+            });
+        } else if ([sceneManager respondsToSelector:@selector(scenes)]) {
+            NSSet *set = [sceneManager scenes];
+            if (set) [allScenes addObjectsFromArray:set.allObjects];
+        }
 
         FBScene *bestMatch = nil;
-        for (FBScene *scene in [sceneManager scenes]) {
+        for (FBScene *scene in allScenes) {
             NSString *procBundle = nil;
-            if ([scene respondsToSelector:@selector(clientProcess)] && [scene.clientProcess respondsToSelector:@selector(bundleIdentifier)]) {
-                procBundle = scene.clientProcess.bundleIdentifier;
+            if ([scene respondsToSelector:@selector(clientProcess)]) {
+                id proc = [scene clientProcess];
+                if (proc && [proc respondsToSelector:@selector(bundleIdentifier)]) {
+                    procBundle = ((id (*)(id, SEL))objc_msgSend)(proc, @selector(bundleIdentifier));
+                }
             }
-            NSString *sid = scene.identifier ?: @"";
+            if (procBundle.length == 0 && [scene respondsToSelector:NSSelectorFromString(@"clientHandle")]) {
+                id ch = ((id (*)(id, SEL))objc_msgSend)(scene, NSSelectorFromString(@"clientHandle"));
+                if (ch && [ch respondsToSelector:NSSelectorFromString(@"bundleIdentifier")]) {
+                    procBundle = ((id (*)(id, SEL))objc_msgSend)(ch, NSSelectorFromString(@"bundleIdentifier"));
+                }
+            }
+            NSString *sid = [scene respondsToSelector:@selector(identifier)] ? (scene.identifier ?: @"") : @"";
             if ([procBundle isEqualToString:bundleID] || [sid containsString:bundleID]) {
-                // Bỏ qua scene phụ (keyboard/banner/overlay) nếu đã tìm thấy scene chính
+                // Ưu tiên scene chính của ứng dụng (bỏ qua scene phụ của CarPlay / banner / overlay)
+                if ([sid containsString:@"CarPlay"] || [sid containsString:@"Banner"]) {
+                    if (!bestMatch) bestMatch = scene;
+                    continue;
+                }
                 if ([sid containsString:@"default"] || [sid containsString:@"sceneID:"]) {
                     return scene;
                 }
-                if (!bestMatch) bestMatch = scene;
+                bestMatch = scene;
             }
         }
         return bestMatch;
@@ -390,7 +420,8 @@ static void HBUnblankDisplayServicesIfAvailable(void) {
 
     UIView *presView = nil;
     id<UIScenePresenter> presenter = nil;
-    NSString *reqID = [kHBPresenterPrefix stringByAppendingString:bundleID];
+    self.presenterSeq += 1;
+    NSString *reqID = [NSString stringWithFormat:@"%@%@.%lu", kHBPresenterPrefix, bundleID, (unsigned long)self.presenterSeq];
 
     @try {
         if ([scene respondsToSelector:@selector(uiPresentationManager)]) {

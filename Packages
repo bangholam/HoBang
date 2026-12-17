@@ -1,14 +1,14 @@
 Package: com.hobang.carplay
-Version: 1.5.7
+Version: 1.5.9
 Architecture: iphoneos-arm
 Maintainer: HoBang Developer
-Installed-Size: 708
+Installed-Size: 720
 Depends: mobilesubstrate (>= 0.9.5000) | ellekit, preferenceloader
 Filename: debs/HoBang_iOS_Rootful_Sileo.deb
-Size: 101004
-MD5sum: 5e32db652b50cdc2bd80bef187a37cb1
-SHA1: fea396b2585b159707510dc9a6ffdcc443918c92
-SHA256: 3213cd004cd4cace5aa88fb4ff46d447c140abcdfc6655bfc8fc2efc46d43248
+Size: 102128
+MD5sum: d8fb215da496db0515671ac1326f24ea
+SHA1: 14c265d6e7e128eec2abde3317e96d11a996f759
+SHA256: d868230fd96cae824a3de1dec0f4edffa8892666ca5e904870135e35bcc3010a
 Section: Tweaks
 Description: HoBang CarPlay Cockpit sieu nhe cho iOS Jailbreak (Sileo). Ho tro chay ung dung iPhone tren man hinh zin CarPlay, 6 kieu chia man hinh + Setup gan nhat, man hinh chao HoBang, GPS toc do, Ngủ sau tiet kiem pin va che do LITE cho may RAM 2GB.
 Tag: compatible_min::ios13.0, compatible_max::ios18.9
@@ -17,16 +17,16 @@ Name: HoBang
 Sileodepiction: https://bangholam.github.io/HoBang/depictions/com.hobang.carplay.json
 
 Package: com.hobang.carplay
-Version: 1.5.7
+Version: 1.5.9
 Architecture: iphoneos-arm64
 Maintainer: HoBang Developer
-Installed-Size: 708
+Installed-Size: 732
 Depends: mobilesubstrate (>= 0.9.5000) | ellekit, preferenceloader
 Filename: debs/HoBang_iOS_Rootless_Sileo.deb
-Size: 102332
-MD5sum: 99ab8085f3051438663ae0d70573dfd4
-SHA1: 5e6b3eef7b28c476dd1f053362d66ddbc588a21f
-SHA256: a85fe2890dc26e9ea797aed7e8db35d9684b10a780781e325100dee783e48d18
+Size: 103472
+MD5sum: 5bcb37a5665828461bd694075dcaa2e8
+SHA1: eb143917015e786bfdf0fb4c36c69a7409305570
+SHA256: 2c4ebc20b1895c924210833dfffaffee3f440c3409b03b23a4d18eb9c49e7d81
 Section: Tweaks
 Description: HoBang CarPlay Cockpit sieu nhe cho iOS Jailbreak (Sileo). Ho tro chay ung dung iPhone tren man hinh zin CarPlay, 6 kieu chia man hinh + Setup gan nhat, man hinh chao HoBang, GPS toc do, Ngủ sau tiet kiem pin va che do LITE cho may RAM 2GB.
 Tag: compatible_min::ios13.0, compatible_max::ios18.9

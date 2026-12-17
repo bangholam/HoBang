@@ -54,9 +54,11 @@ jobs:
             mv "$(dirname "$BIN_DIR")"/* "$THEOS/toolchain/linux/iphone/"
           fi
           rm -rf /tmp/tc_unpack /tmp/toolchain.tar.xz /tmp/sdk.tar.xz
+          # Remove Linux host libcxx headers so clang uses iPhoneOS16.5.sdk/usr/include/c++/v1
+          rm -rf "$THEOS/toolchain/linux/iphone/include/c++"
           ls -la "$THEOS/toolchain/linux/iphone/bin" | head -n 25
           "$THEOS/toolchain/linux/iphone/bin/clang" --version
-          "$THEOS/toolchain/linux/iphone/bin/ld64" -v || true
+          "$THEOS/toolchain/linux/iphone/bin/clang" -target arm64e-apple-ios15.0 -### -x objective-c -c /dev/null 2>&1 | grep -E "cc1|ptrauth" || true
           echo "THEOS=$THEOS" >> $GITHUB_ENV
           echo "$THEOS/bin" >> $GITHUB_PATH
           echo "$THEOS/toolchain/linux/iphone/bin" >> $GITHUB_PATH

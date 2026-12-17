@@ -43,31 +43,67 @@ extern char **environ;
     [super viewDidLoad];
     self.title = @"HoBang";
 
-    // Header banner gọn nhẹ hiển thị thông số RAM máy
+    // Header banner dạng card bo góc cân đối chuẩn iOS 16 InsetGrouped (không bao giờ bị cắt lề trái)
     NSUInteger ramMB = (NSUInteger)([NSProcessInfo processInfo].physicalMemory / (1024ULL * 1024ULL));
     BOOL isLowRAM = (ramMB <= 2300);
 
-    UIView *header = [[UIView alloc] initWithFrame:CGRectMake(0, 0, self.view.bounds.size.width, 96)];
-    header.backgroundColor = [UIColor colorWithRed:0.05 green:0.07 blue:0.12 alpha:1.0];
+    UIView *header = [[UIView alloc] initWithFrame:CGRectMake(0, 0, self.view.bounds.size.width, 112)];
+    header.autoresizingMask = UIViewAutoresizingFlexibleWidth;
+    header.backgroundColor = [UIColor clearColor];
 
-    UILabel *titleLbl = [[UILabel alloc] initWithFrame:CGRectMake(20, 18, self.view.bounds.size.width - 40, 34)];
-    titleLbl.autoresizingMask = UIViewAutoresizingFlexibleWidth;
+    UIView *card = [[UIView alloc] init];
+    card.translatesAutoresizingMaskIntoConstraints = NO;
+    card.backgroundColor = [UIColor colorWithRed:0.05 green:0.08 blue:0.15 alpha:1.0];
+    card.layer.cornerRadius = 16.0;
+    card.clipsToBounds = YES;
+    [header addSubview:card];
+
+    UILabel *titleLbl = [[UILabel alloc] init];
+    titleLbl.translatesAutoresizingMaskIntoConstraints = NO;
     titleLbl.text = @"HoBang";
     titleLbl.textColor = [UIColor whiteColor];
-    titleLbl.font = [UIFont systemFontOfSize:28 weight:UIFontWeightHeavy];
-    [header addSubview:titleLbl];
+    titleLbl.font = [UIFont systemFontOfSize:26 weight:UIFontWeightHeavy];
+    [card addSubview:titleLbl];
 
-    UILabel *subLbl = [[UILabel alloc] initWithFrame:CGRectMake(20, 54, self.view.bounds.size.width - 40, 26)];
-    subLbl.autoresizingMask = UIViewAutoresizingFlexibleWidth;
-    subLbl.text = [NSString stringWithFormat:@"CarPlay Split-Screen v1.5 • RAM %lu MB%@",
+    UILabel *subLbl = [[UILabel alloc] init];
+    subLbl.translatesAutoresizingMaskIntoConstraints = NO;
+    subLbl.text = [NSString stringWithFormat:@"CarPlay Split-Screen • RAM %lu MB%@",
                    (unsigned long)ramMB,
-                   isLowRAM ? @" (Tự bật LITE siêu nhẹ)" : @" (Hiệu năng tối đa)"];
+                   isLowRAM ? @" (Tự bật LITE)" : @" (Hiệu năng tối đa)"];
     subLbl.textColor = isLowRAM ? [UIColor colorWithRed:0.96 green:0.62 blue:0.04 alpha:1.0]
                                 : [UIColor colorWithRed:0.38 green:0.65 blue:0.98 alpha:1.0];
     subLbl.font = [UIFont systemFontOfSize:13 weight:UIFontWeightSemibold];
-    [header addSubview:subLbl];
+    subLbl.adjustsFontSizeToFitWidth = YES;
+    subLbl.minimumScaleFactor = 0.75;
+    [card addSubview:subLbl];
+
+    [NSLayoutConstraint activateConstraints:@[
+        [card.leadingAnchor constraintEqualToAnchor:header.leadingAnchor constant:16],
+        [card.trailingAnchor constraintEqualToAnchor:header.trailingAnchor constant:-16],
+        [card.topAnchor constraintEqualToAnchor:header.topAnchor constant:12],
+        [card.bottomAnchor constraintEqualToAnchor:header.bottomAnchor constant:-8],
+
+        [titleLbl.leadingAnchor constraintEqualToAnchor:card.leadingAnchor constant:16],
+        [titleLbl.trailingAnchor constraintEqualToAnchor:card.trailingAnchor constant:-16],
+        [titleLbl.topAnchor constraintEqualToAnchor:card.topAnchor constant:16],
+
+        [subLbl.leadingAnchor constraintEqualToAnchor:card.leadingAnchor constant:16],
+        [subLbl.trailingAnchor constraintEqualToAnchor:card.trailingAnchor constant:-16],
+        [subLbl.topAnchor constraintEqualToAnchor:titleLbl.bottomAnchor constant:4]
+    ]];
 
     self.table.tableHeaderView = header;
+}
+
+- (void)viewDidLayoutSubviews {
+    [super viewDidLayoutSubviews];
+    UIView *header = self.table.tableHeaderView;
+    if (header && self.table.bounds.size.width > 0 && fabs(header.frame.size.width - self.table.bounds.size.width) > 0.5) {
+        CGRect f = header.frame;
+        f.size.width = self.table.bounds.size.width;
+        header.frame = f;
+        self.table.tableHeaderView = header;
+    }
 }
 
 - (id)readPreferenceValue:(PSSpecifier *)specifier {
@@ -178,17 +214,36 @@ extern char **environ;
                                                                 message:@"Màn hình sẽ tải lại trong vài giây để áp dụng danh sách ứng dụng CarPlay mới."
                                                          preferredStyle:UIAlertControllerStyleAlert];
     [ac addAction:[UIAlertAction actionWithTitle:@"Respring ngay" style:UIAlertActionStyleDestructive handler:^(UIAlertAction *action) {
-        pid_t pid;
-        NSString *sbreloadPath = ROOT_PATH_NS(@"/usr/bin/sbreload");
-        if ([[NSFileManager defaultManager] isExecutableFileAtPath:sbreloadPath]) {
-            const char *args[] = { sbreloadPath.UTF8String, NULL };
-            posix_spawn(&pid, args[0], NULL, NULL, (char *const *)args, environ);
-        } else {
-            NSString *killallPath = ROOT_PATH_NS(@"/usr/bin/killall");
-            const char *bin = [[NSFileManager defaultManager] isExecutableFileAtPath:killallPath] ? killallPath.UTF8String : "/usr/bin/killall";
-            const char *args[] = { bin, "-9", "SpringBoard", NULL };
-            posix_spawn(&pid, bin, NULL, NULL, (char *const *)args, environ);
+        NSFileManager *fm = [NSFileManager defaultManager];
+        NSArray<NSString *> *sbreloadCandidates = @[
+            @"/var/jb/usr/bin/sbreload",
+            @"/var/jb/basebin/sbreload",
+            @"/usr/bin/sbreload"
+        ];
+        for (NSString *path in sbreloadCandidates) {
+            if ([fm isExecutableFileAtPath:path]) {
+                pid_t pid;
+                const char *args[] = { path.UTF8String, NULL };
+                if (posix_spawn(&pid, args[0], NULL, NULL, (char *const *)args, environ) == 0) {
+                    return;
+                }
+            }
         }
+        NSArray<NSString *> *killallCandidates = @[
+            @"/var/jb/usr/bin/killall",
+            @"/usr/bin/killall"
+        ];
+        for (NSString *path in killallCandidates) {
+            if ([fm isExecutableFileAtPath:path]) {
+                pid_t pid;
+                const char *args[] = { path.UTF8String, "-9", "SpringBoard", NULL };
+                if (posix_spawn(&pid, args[0], NULL, NULL, (char *const *)args, environ) == 0) {
+                    return;
+                }
+            }
+        }
+        [self showAlertTitle:@"Không thể tự Respring"
+                     message:@"Vui lòng mở ứng dụng Dopamine hoặc Sileo và bấm Respring thủ công."];
     }]];
     [ac addAction:[UIAlertAction actionWithTitle:@"Hủy" style:UIAlertActionStyleCancel handler:nil]];
     [self presentViewController:ac animated:YES completion:nil];

@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Tạo kho Sileo (APT Repo) sẵn sàng host lên GitHub Pages từ thư mục dist/*.deb
+# Tạo kho Sileo chuẩn APT (đủ SHA256/MD5Sum trong Release + Packages.gz/bz2/xz/zst)
 
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 DIST_DIR="$ROOT_DIR/dist"
 REPO_DIR="$ROOT_DIR/sileo-repo"
 IOS_VER="${HOBANG_IOS_VERSION:-1.5.0}"
 
+rm -rf "$REPO_DIR"
 mkdir -p "$REPO_DIR/debs" "$REPO_DIR/depictions"
 
 if ! ls "$DIST_DIR"/*.deb >/dev/null 2>&1; then
@@ -18,20 +19,25 @@ fi
 cp "$DIST_DIR"/*.deb "$REPO_DIR/debs/"
 
 cd "$REPO_DIR"
-dpkg-scanpackages -m ./debs > Packages
-bzip2 -fks Packages
-gzip -fk Packages
+dpkg-scanpackages -m debs > Packages
+gzip -9kc Packages > Packages.gz
+bzip2 -9kc Packages > Packages.bz2
+xz -9kc Packages > Packages.xz
+if command -v zstd >/dev/null 2>&1; then
+  zstd -19 -k -f Packages -o Packages.zst
+fi
 
-cat > Release <<EOF
-Origin: HoBang CarPlay Repo
-Label: HoBang CarPlay
-Suite: stable
-Version: ${IOS_VER}
-Codename: ios
-Architectures: iphoneos-arm iphoneos-arm64
-Components: main
-Description: Kho Sileo chính thức cho HoBang CarPlay Split-Screen (Tự động cập nhật từ GitHub)
-EOF
+# Tạo file Release chuẩn APT có đầy đủ MD5Sum, SHA1, SHA256, SHA512 cho Sileo 2.x
+apt-ftparchive \
+  -o APT::FTPArchive::Release::Origin="HoBang CarPlay" \
+  -o APT::FTPArchive::Release::Label="HoBang CarPlay" \
+  -o APT::FTPArchive::Release::Suite="stable" \
+  -o APT::FTPArchive::Release::Version="${IOS_VER}" \
+  -o APT::FTPArchive::Release::Codename="ios" \
+  -o APT::FTPArchive::Release::Architectures="iphoneos-arm iphoneos-arm64 iphoneos-arm64e" \
+  -o APT::FTPArchive::Release::Components="main" \
+  -o APT::FTPArchive::Release::Description="HoBang CarPlay Split-Screen Official Sileo Repo" \
+  release . > Release
 
 cat > depictions/com.hobang.carplay.json <<EOF
 {
@@ -63,7 +69,7 @@ cat > depictions/com.hobang.carplay.json <<EOF
         },
         {
           "class": "DepictionMarkdownView",
-          "markdown": "- Hỗ trợ cả Rootless (iOS 15-18) và Rootful (iOS 13-14).\\n- Tự động biên dịch & phát hành liên tục qua GitHub Actions."
+          "markdown": "- Hỗ trợ Rootless (iOS 15-18), Rootful (iOS 13-14) và RootHide.\\n- Tự động biên dịch & phát hành liên tục qua GitHub Actions."
         }
       ]
     }
@@ -72,4 +78,5 @@ cat > depictions/com.hobang.carplay.json <<EOF
 }
 EOF
 
-echo "[OK] Đã tạo Sileo Repo v${IOS_VER} tại: $REPO_DIR"
+echo "[OK] Đã tạo Sileo Repo chuẩn APT v${IOS_VER}:"
+cat Release

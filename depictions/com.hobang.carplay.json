@@ -1,0 +1,36 @@
+{
+  "minVersion": "0.1",
+  "headerImage": "",
+  "tintColor": "#2563EB",
+  "tabs": [
+    {
+      "tabname": "Giới thiệu",
+      "class": "DepictionStackView",
+      "views": [
+        {
+          "class": "DepictionHeaderView",
+          "title": "HoBang CarPlay v1.5.1"
+        },
+        {
+          "class": "DepictionMarkdownView",
+          "markdown": "Ứng dụng chia màn hình CarPlay siêu nhẹ trên màn hình zin ô tô dành cho iPhone đã Jailbreak.\n\n- Mở mọi ứng dụng trên iPhone (YouTube, Google Maps, Vietmap, Zalo, Spotify...) lên màn hình CarPlay.\n- 6 kiểu chia màn hình chuẩn gọn gàng + kéo tự do vách ngăn + Setup chia màn hình gần nhất (1 chạm).\n- Màn hình khởi động **HoBang**, cụm đồng hồ tốc độ GPS, nút Siri, điều khiển nhạc, tự ghim vị trí đỗ xe.\n- Chế độ **LITE** tự tối ưu RAM chạy mượt trên cả iPhone 6s / SE / 7 / 8 (2GB RAM).\n- Cập nhật liên tục tự động mỗi khi chỉnh sửa mã nguồn trên GitHub."
+        }
+      ]
+    },
+    {
+      "tabname": "Phiên bản",
+      "class": "DepictionStackView",
+      "views": [
+        {
+          "class": "DepictionSubheaderView",
+          "title": "v1.5.1"
+        },
+        {
+          "class": "DepictionMarkdownView",
+          "markdown": "- Hỗ trợ cả Rootless (iOS 15-18) và Rootful (iOS 13-14).\n- Tự động biên dịch & phát hành liên tục qua GitHub Actions."
+        }
+      ]
+    }
+  ],
+  "class": "DepictionTabView"
+}

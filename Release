@@ -1,0 +1,8 @@
+Origin: HoBang CarPlay Repo
+Label: HoBang CarPlay
+Suite: stable
+Version: 1.5.1
+Codename: ios
+Architectures: iphoneos-arm iphoneos-arm64
+Components: main
+Description: Kho Sileo chính thức cho HoBang CarPlay Split-Screen (Tự động cập nhật từ GitHub)

@@ -1,6 +1,7 @@
 #import <UIKit/UIKit.h>
 #import <Foundation/Foundation.h>
 #import <objc/runtime.h>
+#import <objc/message.h>
 #import "HBTypes.h"
 #import "HoBangPrivateHeaders.h"
 #import "Core/HBPreferences.h"
@@ -163,7 +164,7 @@ static void HBToggleDashboardCallback(CFNotificationCenterRef center,
 
 @end
 
-#pragma mark - CarPlay Policy Whitelist Hooks (Chuẩn CarBridge cho iOS 13 - 18)
+#pragma mark - CarPlay Policy Whitelist Hooks (Chuẩn CarBridge & CarPlayEnable cho iOS 13 - 18)
 
 static void HBApplyCarBridgePolicy(CRCarPlayAppPolicy *policy) {
     if (!policy) return;
@@ -210,24 +211,8 @@ static void HBApplyCarBridgePolicy(CRCarPlayAppPolicy *policy) {
 
 %end
 
-#pragma mark - SpringBoard Lifecycle Hook (An toàn tuyệt đối cho iOS 13 - 18)
-
-%group SpringBoardHooks
-
-%hook SpringBoard
-
-- (void)applicationDidFinishLaunching:(id)application {
-    %orig;
-    // Trì hoãn 3 giây để SpringBoard lên màn hình khóa / màn hình chính hoàn chỉnh trước khi theo dõi CarPlay
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(3.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-        [[HBCarPlayMonitor sharedInstance] startMonitoring];
-    });
-}
-
-%end
-
-%end
-
+// Khởi chạy an toàn 100% bằng UIApplicationDidFinishLaunchingNotification (KHÔNG %hook SpringBoard!)
+// Loại bỏ hoàn toàn nguy cơ treo/đen màn hình khi Respring trên iOS 13 - 18 (cả Rootful & Rootless)
 %ctor {
     @autoreleasepool {
         @try {
@@ -237,8 +222,17 @@ static void HBApplyCarBridgePolicy(CRCarPlayAppPolicy *policy) {
             if (objc_getClass("CRCarPlayAppPolicyEvaluator")) {
                 %init(CarPlayPolicyHooks);
             }
+
             if ([bid isEqualToString:@"com.apple.springboard"]) {
-                %init(SpringBoardHooks);
+                [[NSNotificationCenter defaultCenter]
+                    addObserverForName:UIApplicationDidFinishLaunchingNotification
+                                object:nil
+                                 queue:[NSOperationQueue mainQueue]
+                            usingBlock:^(NSNotification *note) {
+                                dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(3.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                                    [[HBCarPlayMonitor sharedInstance] startMonitoring];
+                                });
+                            }];
             }
         } @catch (NSException *e) {
             NSLog(@"[HoBang] ctor exception: %@", e);

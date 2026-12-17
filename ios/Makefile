@@ -1,5 +1,5 @@
 # HoBang for iOS (Jailbreak CarPlay Tweak - Sileo)
-# Rootless (iOS 15-18: Dopamine / palera1n): TARGET 15.0 để xuất chuẩn arm64e New PAC ABI (fix đen màn trên iPhone XS/11/12/13/14+)
+# Rootless (iOS 15-18: Dopamine / palera1n): TARGET 15.0
 # Rootful  (iOS 13-14: checkra1n / unc0ver / Taurine): TARGET 13.0
 
 ifeq ($(THEOS_PACKAGE_SCHEME),rootless)
@@ -31,7 +31,9 @@ HoBang_FILES = \
 	src/UI/HBDashboardController.m
 
 HoBang_CFLAGS = -fobjc-arc -Iinclude -Isrc
-HoBang_FRAMEWORKS = UIKit Foundation CoreGraphics QuartzCore CoreLocation MediaPlayer AVFoundation
+# Chỉ liên kết 4 framework lõi có sẵn trong SpringBoard (giống CarPlayEnable/CarBridge)
+# CoreLocation / MediaPlayer / AVFoundation / MediaRemote được dlopen động chỉ khi cắm CarPlay!
+HoBang_FRAMEWORKS = UIKit Foundation CoreGraphics QuartzCore
 
 include $(THEOS_MAKE_PATH)/tweak.mk
 

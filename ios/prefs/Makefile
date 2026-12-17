@@ -1,8 +1,6 @@
 ifeq ($(THEOS_PACKAGE_SCHEME),rootless)
 	TARGET := iphone:clang:latest:15.0
 	ARCHS := arm64 arm64e
-	ADDITIONAL_CFLAGS += -Xarch_arm64e -fptrauth-calls -Xarch_arm64e -fptrauth-intrinsics -Xarch_arm64e -fptrauth-objc-isa -Xarch_arm64e -fptrauth-objc-class-ro -Xarch_arm64e -fptrauth-objc-interface-sel
-	ADDITIONAL_OBJCFLAGS += -Xarch_arm64e -fptrauth-calls -Xarch_arm64e -fptrauth-intrinsics -Xarch_arm64e -fptrauth-objc-isa -Xarch_arm64e -fptrauth-objc-class-ro -Xarch_arm64e -fptrauth-objc-interface-sel
 else
 	TARGET := iphone:clang:latest:13.0
 	ARCHS := arm64 arm64e
@@ -20,6 +18,12 @@ HoBangPrefs_FRAMEWORKS = UIKit Foundation CoreGraphics
 HoBangPrefs_PRIVATE_FRAMEWORKS = Preferences
 HoBangPrefs_INSTALL_PATH = /Library/PreferenceBundles
 HoBangPrefs_CFLAGS = -Os -fobjc-arc -I../include -Wno-deprecated-declarations
+ifeq ($(THEOS_PACKAGE_SCHEME),rootless)
+ifeq ($(THEOS_CURRENT_ARCH),arm64e)
+	HoBangPrefs_CFLAGS += -fptrauth-calls -fptrauth-intrinsics -fptrauth-objc-isa -fptrauth-objc-class-ro -fptrauth-objc-interface-sel
+	HoBangPrefs_OBJCFLAGS += -fptrauth-calls -fptrauth-intrinsics -fptrauth-objc-isa -fptrauth-objc-class-ro -fptrauth-objc-interface-sel
+endif
+endif
 
 include $(THEOS_MAKE_PATH)/bundle.mk
 

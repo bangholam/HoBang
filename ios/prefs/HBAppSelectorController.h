@@ -1,4 +1,5 @@
 #import <UIKit/UIKit.h>
+#import <Preferences/PSListController.h>
 
-@interface HBAppSelectorController : UITableViewController <UISearchResultsUpdating>
+@interface HBAppSelectorController : PSViewController <UITableViewDataSource, UITableViewDelegate, UISearchResultsUpdating>
 @end

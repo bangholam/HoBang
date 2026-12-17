@@ -1,6 +1,8 @@
 ifeq ($(THEOS_PACKAGE_SCHEME),rootless)
 	TARGET := iphone:clang:latest:15.0
 	ARCHS := arm64 arm64e
+	ADDITIONAL_CFLAGS += -Xarch_arm64e -fptrauth-calls -Xarch_arm64e -fptrauth-intrinsics -Xarch_arm64e -fptrauth-objc-isa -Xarch_arm64e -fptrauth-objc-class-ro -Xarch_arm64e -fptrauth-objc-interface-sel
+	ADDITIONAL_OBJCFLAGS += -Xarch_arm64e -fptrauth-calls -Xarch_arm64e -fptrauth-intrinsics -Xarch_arm64e -fptrauth-objc-isa -Xarch_arm64e -fptrauth-objc-class-ro -Xarch_arm64e -fptrauth-objc-interface-sel
 else
 	TARGET := iphone:clang:latest:13.0
 	ARCHS := arm64 arm64e

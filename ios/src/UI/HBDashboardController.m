@@ -424,18 +424,22 @@ static const CGFloat kHBPaneSpacing = 7.0;
     __weak typeof(self) weakSelf = self;
     [[HBDriverAssist sharedInstance] fetchNowPlayingTitle:^(NSString * _Nullable text) {
         if (text.length > 0 && !weakSelf.isMinimized) {
+            BOOL wasHidden = weakSelf.nowPlayingPill.hidden;
             [weakSelf.nowPlayingPill setTitle:text forState:UIControlStateNormal];
             [weakSelf.nowPlayingPill sizeToFit];
-            CGFloat pw = MIN(weakSelf.workspaceView.bounds.size.width - 36.0, weakSelf.nowPlayingPill.bounds.size.width + 8.0);
+            CGFloat pw = MIN(weakSelf.workspaceView.bounds.size.width - 24.0, weakSelf.nowPlayingPill.bounds.size.width + 12.0);
             weakSelf.nowPlayingPill.frame = CGRectMake(
                 (weakSelf.workspaceView.bounds.size.width - pw) * 0.5,
-                weakSelf.workspaceView.bounds.size.height - 34.0,
-                pw, 26.0
+                weakSelf.workspaceView.bounds.size.height - 28.0,
+                pw, 24.0
             );
             weakSelf.nowPlayingPill.hidden = NO;
             [weakSelf.workspaceView bringSubviewToFront:weakSelf.nowPlayingPill];
+            if (wasHidden) [weakSelf layoutWorkspaceOnly];
         } else {
+            BOOL wasVisible = !weakSelf.nowPlayingPill.hidden;
             weakSelf.nowPlayingPill.hidden = YES;
+            if (wasVisible) [weakSelf layoutWorkspaceOnly];
         }
     }];
 }
@@ -569,7 +573,8 @@ static const CGFloat kHBPaneSpacing = 7.0;
         activeMode = (maxPanes <= 1) ? HBLayoutModeSingleFull : HBLayoutModeSplitHorizontal;
     }
 
-    CGRect inner = CGRectInset(self.workspaceView.bounds, 6.0, 6.0);
+    CGFloat bottomReserve = (!self.nowPlayingPill.hidden && prefs.showNowPlayingBar) ? 30.0 : 0.0;
+    CGRect inner = CGRectMake(6.0, 6.0, MAX(10.0, self.workspaceView.bounds.size.width - 12.0), MAX(10.0, self.workspaceView.bounds.size.height - 12.0 - bottomReserve));
     HBLayoutResult *layout = [HBLayoutEngine computeLayout:activeMode
                                              contentBounds:inner
                                               primaryRatio:prefs.primarySplitRatio

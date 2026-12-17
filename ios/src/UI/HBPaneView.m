@@ -94,10 +94,12 @@ static const CGFloat kHBHeaderHeight = 30.0;
 }
 
 - (UIButton *)makeCircleSymbolButton:(NSString *)symbolName {
-    UIButton *btn = [UIButton buttonWithType:UIButtonTypeSystem];
+    UIButton *btn = [UIButton buttonWithType:UIButtonTypeCustom];
     UIImageSymbolConfiguration *cfg = [UIImageSymbolConfiguration configurationWithPointSize:10.5 weight:UIImageSymbolWeightBold];
-    [btn setImage:[UIImage systemImageNamed:symbolName withConfiguration:cfg] forState:UIControlStateNormal];
+    UIImage *img = [[UIImage systemImageNamed:symbolName withConfiguration:cfg] imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate];
+    [btn setImage:img forState:UIControlStateNormal];
     btn.layer.cornerRadius = 11.0;
+    btn.clipsToBounds = YES;
     return btn;
 }
 

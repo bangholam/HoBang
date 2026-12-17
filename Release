@@ -1,7 +1,7 @@
 Origin: HoBang CarPlay Repo
 Label: HoBang CarPlay
 Suite: stable
-Version: 1.5.1
+Version: 1.5.2
 Codename: ios
 Architectures: iphoneos-arm iphoneos-arm64
 Components: main

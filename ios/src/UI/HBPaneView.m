@@ -13,6 +13,7 @@ static const CGFloat kHBHeaderHeight = 30.0;
 @property (nonatomic, strong) UIButton *expandButton;
 @property (nonatomic, strong) UIButton *closeButton;
 @property (nonatomic, strong) UIButton *emptyAddButton;
+@property (nonatomic, strong) UILabel *statusLabel;
 @property (nonatomic, strong) UIActivityIndicatorView *spinner;
 @end
 
@@ -80,6 +81,14 @@ static const CGFloat kHBHeaderHeight = 30.0;
         _spinner.color = [UIColor whiteColor];
         _spinner.hidesWhenStopped = YES;
         [self addSubview:_spinner];
+
+        _statusLabel = [[UILabel alloc] initWithFrame:CGRectZero];
+        _statusLabel.textColor = [UIColor colorWithWhite:0.85 alpha:1.0];
+        _statusLabel.font = [UIFont systemFontOfSize:12.0 weight:UIFontWeightMedium];
+        _statusLabel.textAlignment = NSTextAlignmentCenter;
+        _statusLabel.numberOfLines = 3;
+        _statusLabel.hidden = YES;
+        [self addSubview:_statusLabel];
     }
     return self;
 }
@@ -138,6 +147,7 @@ static const CGFloat kHBHeaderHeight = 30.0;
     BOOL hasApp = (bundleID.length > 0);
     _emptyAddButton.hidden = hasApp;
     _closeButton.hidden = _locked || !hasApp;
+    _statusLabel.hidden = YES;
 
     if (hasApp) {
         _titleLabel.text = displayName.length > 0 ? displayName : bundleID;
@@ -149,7 +159,18 @@ static const CGFloat kHBHeaderHeight = 30.0;
 }
 
 - (void)setLoading:(BOOL)loading {
-    if (loading) [_spinner startAnimating]; else [_spinner stopAnimating];
+    if (loading) {
+        _statusLabel.hidden = YES;
+        [_spinner startAnimating];
+    } else {
+        [_spinner stopAnimating];
+    }
+}
+
+- (void)setStatusMessage:(nullable NSString *)message {
+    _statusLabel.text = message;
+    _statusLabel.hidden = (message.length == 0);
+    [self setNeedsLayout];
 }
 
 - (CGRect)sceneHostingFrame {
@@ -197,6 +218,7 @@ static const CGFloat kHBHeaderHeight = 30.0;
         48.0
     );
     _spinner.center = CGPointMake(CGRectGetMidX(_sceneContainerView.frame), CGRectGetMidY(_sceneContainerView.frame));
+    _statusLabel.frame = CGRectInset(_sceneContainerView.frame, 14.0, 14.0);
 }
 
 - (void)onPickAppTapped { if (!_locked) [self.delegate paneViewDidRequestAppPicker:self]; }

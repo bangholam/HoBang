@@ -8,6 +8,7 @@
 #import "Core/HBDriverAssist.h"
 #import "HoBangPrivateHeaders.h"
 #import <objc/runtime.h>
+#import <objc/message.h>
 
 static const CGFloat kHBPaneSpacing = 7.0;
 
@@ -32,8 +33,10 @@ static const CGFloat kHBPaneSpacing = 7.0;
 @end
 
 @interface HBDashboardController () <HBPaneViewDelegate, HBDockBarDelegate>
-@property (nonatomic, strong, nullable) HBDashboardWindow *overlayWindow;
+@property (nonatomic, strong, nullable) UIWindow *overlayWindow;
+@property (nonatomic, strong, nullable) FBSDisplayConfiguration *carDisplayConfig;
 @property (nonatomic, weak, nullable) UIScreen *carScreen;
+@property (nonatomic, assign) CGRect fullCarBounds;
 
 @property (nonatomic, strong) UIView *workspaceView;
 @property (nonatomic, strong) HBDockBar *dockBar;
@@ -252,43 +255,87 @@ static const CGFloat kHBPaneSpacing = 7.0;
 
 - (void)attachToCarScreen:(UIScreen *)carScreen {
     if (!carScreen || carScreen == [UIScreen mainScreen]) return;
+    FBSDisplayConfiguration *cfg = [carScreen respondsToSelector:@selector(displayConfiguration)] ? [carScreen displayConfiguration] : nil;
+    [self attachToCarDisplayConfig:cfg carScreen:carScreen];
+}
+
+- (void)attachToCarDisplayConfig:(nullable FBSDisplayConfiguration *)displayConfig carScreen:(nullable UIScreen *)carScreen {
+    if (!displayConfig && (!carScreen || carScreen == [UIScreen mainScreen])) return;
     HBPreferences *prefs = [HBPreferences sharedInstance];
     if (!prefs.enabled) return;
 
     @try {
+        self.carDisplayConfig = displayConfig;
         self.carScreen = carScreen;
         self.tripStartTime = CACurrentMediaTime();
         [[HBDriverAssist sharedInstance] exitDeepSleep];
 
-        if ([carScreen respondsToSelector:@selector(displayConfiguration)]) {
+        if (displayConfig) {
+            [[HBSceneHostManager sharedInstance] updateCarDisplayConfiguration:displayConfig];
+        } else if (carScreen && [carScreen respondsToSelector:@selector(displayConfiguration)]) {
             [[HBSceneHostManager sharedInstance] updateCarDisplayConfiguration:[carScreen displayConfiguration]];
         }
 
+        CGRect targetBounds = CGRectZero;
+        if (displayConfig && displayConfig.bounds.size.width > 100.0 && displayConfig.bounds.size.height > 100.0) {
+            targetBounds = displayConfig.bounds;
+        } else if (carScreen && carScreen.bounds.size.width > 100.0 && carScreen.bounds.size.height > 100.0) {
+            targetBounds = carScreen.bounds;
+        } else {
+            targetBounds = CGRectMake(0, 0, 800.0, 480.0);
+        }
+        self.fullCarBounds = CGRectMake(0, 0, targetBounds.size.width, targetBounds.size.height);
+
         if (!self.overlayWindow) {
-            HBDashboardWindow *win = nil;
-            for (UIScene *cs in [UIApplication sharedApplication].connectedScenes) {
-                if ([cs isKindOfClass:[UIWindowScene class]] && ((UIWindowScene *)cs).screen == carScreen) {
-                    win = [[HBDashboardWindow alloc] initWithWindowScene:(UIWindowScene *)cs];
-                    break;
+            UIWindow *win = nil;
+
+            // 1. Ưu tiên UIRootSceneWindow trên SpringBoard (chuẩn CarPlayEnable — nổi trên CarPlayApp + nhận cảm ứng đầy đủ)
+            Class rootSceneWinCls = objc_getClass("UIRootSceneWindow");
+            SEL initDispSel = NSSelectorFromString(@"initWithDisplayConfiguration:");
+            if (rootSceneWinCls && displayConfig && [rootSceneWinCls instancesRespondToSelector:initDispSel]) {
+                @try {
+                    win = ((UIWindow *(*)(id, SEL, id))objc_msgSend)([rootSceneWinCls alloc], initDispSel, displayConfig);
+                } @catch (NSException *e) {
+                    win = nil;
                 }
             }
-            if (!win) {
-                win = [[HBDashboardWindow alloc] initWithFrame:carScreen.bounds];
-                win.screen = carScreen;
+
+            // 2. Fallback qua UIWindowScene nếu có
+            if (!win && carScreen) {
+                for (UIScene *cs in [UIApplication sharedApplication].connectedScenes) {
+                    if ([cs isKindOfClass:[UIWindowScene class]] && ((UIWindowScene *)cs).screen == carScreen) {
+                        win = [[HBDashboardWindow alloc] initWithWindowScene:(UIWindowScene *)cs];
+                        break;
+                    }
+                }
             }
-            win.frame = carScreen.bounds;
-            win.windowLevel = UIWindowLevelAlert + 50.0;
+
+            // 3. Fallback qua HBDashboardWindow gắn trực tiếp screen
+            if (!win && carScreen) {
+                HBDashboardWindow *hbWin = [[HBDashboardWindow alloc] initWithFrame:self.fullCarBounds];
+                hbWin.screen = carScreen;
+                win = hbWin;
+            }
+
+            if (!win) return;
+
+            win.frame = self.fullCarBounds;
+            win.windowLevel = 2000.0;
             win.backgroundColor = [UIColor clearColor];
             win.rootViewController = self;
-            win.restorePillButton = self.restorePillButton;
+            if ([win isKindOfClass:[HBDashboardWindow class]]) {
+                ((HBDashboardWindow *)win).restorePillButton = self.restorePillButton;
+            }
             self.overlayWindow = win;
         } else {
-            self.overlayWindow.frame = carScreen.bounds;
+            self.overlayWindow.frame = self.fullCarBounds;
         }
 
         self.overlayWindow.hidden = NO;
-        self.overlayWindow.restorePillButton = self.restorePillButton;
-        self.restorePillButton.frame = CGRectMake(carScreen.bounds.size.width - 52.0, 12.0, 40.0, 40.0);
+        if ([self.overlayWindow isKindOfClass:[HBDashboardWindow class]]) {
+            ((HBDashboardWindow *)self.overlayWindow).restorePillButton = self.restorePillButton;
+        }
+        self.restorePillButton.frame = CGRectMake(self.fullCarBounds.size.width - 52.0, 12.0, 40.0, 40.0);
 
         // Bắt đầu theo dõi GPS tốc độ + Đồng hồ + Now Playing + Watchdog RAM
         [self startLiveTelemetry];
@@ -300,7 +347,7 @@ static const CGFloat kHBPaneSpacing = 7.0;
             [self setMinimized:YES];
         }
     } @catch (NSException *e) {
-        NSLog(@"[HoBang] attachToCarScreen exception: %@", e);
+        NSLog(@"[HoBang] attachToCarDisplayConfig exception: %@", e);
     }
 }
 
@@ -332,6 +379,7 @@ static const CGFloat kHBPaneSpacing = 7.0;
         self.overlayWindow = nil;
     }
     self.carScreen = nil;
+    self.carDisplayConfig = nil;
 }
 
 - (void)startLiveTelemetry {
@@ -428,17 +476,29 @@ static const CGFloat kHBPaneSpacing = 7.0;
 
 - (void)setMinimized:(BOOL)minimized {
     self.isMinimized = minimized;
-    self.overlayWindow.minimizedMode = minimized;
+    if ([self.overlayWindow isKindOfClass:[HBDashboardWindow class]]) {
+        ((HBDashboardWindow *)self.overlayWindow).minimizedMode = minimized;
+    }
     if (minimized) {
         [self dismissOverlays];
         self.view.backgroundColor = [UIColor clearColor];
         self.workspaceView.hidden = YES;
         self.dockBar.hidden = YES;
         self.restorePillButton.hidden = NO;
+        // Thu nhỏ cửa sổ UIRootSceneWindow đúng bằng nút HB để chạm xuyên xuống CarPlay gốc mượt 100%
+        if (![self.overlayWindow isKindOfClass:[HBDashboardWindow class]] && self.fullCarBounds.size.width > 100.0) {
+            self.overlayWindow.frame = CGRectMake(self.fullCarBounds.size.width - 52.0, 12.0, 44.0, 44.0);
+            self.restorePillButton.frame = CGRectMake(2.0, 2.0, 40.0, 40.0);
+        } else {
+            self.restorePillButton.frame = CGRectMake(self.fullCarBounds.size.width - 52.0, 12.0, 40.0, 40.0);
+        }
         if ([HBPreferences sharedInstance].isLowRAMOptimizationActive) {
             [[HBSceneHostManager sharedInstance] detachAllApps];
         }
     } else {
+        if (self.fullCarBounds.size.width > 100.0) {
+            self.overlayWindow.frame = self.fullCarBounds;
+        }
         self.workspaceView.hidden = NO;
         self.dockBar.hidden = NO;
         self.restorePillButton.hidden = YES;
@@ -593,6 +653,7 @@ static const CGFloat kHBPaneSpacing = 7.0;
         }
     }
     [pane setAssignedBundleID:bundleID displayName:[self displayNameForBundleID:bundleID]];
+    [pane setStatusMessage:nil];
     [pane setLoading:YES];
     CGFloat sc = [[HBPreferences sharedInstance] scaleForPaneIndex:pane.paneIndex];
     [[HBSceneHostManager sharedInstance] hostAppWithBundleID:bundleID
@@ -601,6 +662,9 @@ static const CGFloat kHBPaneSpacing = 7.0;
                                                        scale:sc
                                                   completion:^(BOOL success) {
         [pane setLoading:NO];
+        if (!success) {
+            [pane setStatusMessage:@"Không mở được ứng dụng.\nHãy mở khóa iPhone rồi chạm nút đổi app để thử lại."];
+        }
     }];
 }
 

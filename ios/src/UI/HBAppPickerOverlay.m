@@ -147,7 +147,11 @@
         NSLog(@"[HoBang] reloadAppsForPaneIndex error: %@", e);
     }
 
+    NSSet<NSString *> *prioritySet = [NSSet setWithArray:(prefs.enabledApps ?: @[])];
     [list sortUsingComparator:^NSComparisonResult(HBAppEntry *a, HBAppEntry *b) {
+        BOOL pa = [prioritySet containsObject:a.bundleIdentifier];
+        BOOL pb = [prioritySet containsObject:b.bundleIdentifier];
+        if (pa != pb) return pa ? NSOrderedAscending : NSOrderedDescending;
         return [a.displayName localizedCaseInsensitiveCompare:b.displayName];
     }];
 

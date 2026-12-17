@@ -26,6 +26,7 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)setAssignedBundleID:(nullable NSString *)bundleID displayName:(nullable NSString *)displayName;
 - (void)setScalePercent:(NSInteger)percent;
 - (void)setLoading:(BOOL)loading;
+- (void)setStatusMessage:(nullable NSString *)message;
 - (CGRect)sceneHostingFrame;
 
 @end

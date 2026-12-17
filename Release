@@ -1,33 +1,33 @@
 Origin: HoBang CarPlay
 Label: HoBang CarPlay
 Suite: stable
-Version: 1.5.12
+Version: 1.5.13
 Codename: ios
-Date: Thu, 17 Dec 2026 03:32:30 GMT
+Date: Thu, 17 Dec 2026 04:46:22 GMT
 Architectures: iphoneos-arm iphoneos-arm64 iphoneos-arm64e
 Components: main
 Description: HoBang CarPlay Split-Screen Official Sileo Repo
 MD5Sum:
- 4bb4ff6084d07ebd39a9c0b22dca6571             1715 Packages
- 5df5e2404faa10c3f567c46386468960              882 Packages.bz2
- 2e3750a17b530806dc4052848546efca              721 Packages.gz
- 907a85bf2570d3edc640a5867f4e5c3f              792 Packages.xz
- b87e885a38fde1f9c969db337e094b99              718 Packages.zst
+ 50dcf790f787f76da8d47ce6b7bc1c18             1715 Packages
+ 81c27038c329cc455c6b53921e298706              889 Packages.bz2
+ 4cb521bda776d7492373e5997df74d85              718 Packages.gz
+ bbc0a39761d6912b278502d64ccea87b              788 Packages.xz
+ 284919c52565f36d76ac4ea038461553              717 Packages.zst
 SHA1:
- 469f3eade79aabef085638a292a0061ed40824ba             1715 Packages
- 869862ba40b1412d39fef10a7c78a28bd4bae5ff              882 Packages.bz2
- c177104905c92dddcc0b55ddb1eab437a6b278c4              721 Packages.gz
- f6712b559d32b979d64d8dfbeede0318dd475178              792 Packages.xz
- 32750dba00541676b0a7b9a546c8fd9815fdce5c              718 Packages.zst
+ a7a2c332ee6469c057006249ab7fa20cdb97181d             1715 Packages
+ b766402ababcae2094320653378c4b1a89e7da7b              889 Packages.bz2
+ 60f80efa0d545dda9e838ae021bfb4082284e292              718 Packages.gz
+ d3f8433517ec677d73d18fcdbdd500563801a908              788 Packages.xz
+ f1cbe7e41ced195ea9824c280f69dfa8e2a37faf              717 Packages.zst
 SHA256:
- c9078f9b54328037feaff7ac14fd8babbe953ed1b959a390bcd248bb1da7c797             1715 Packages
- 9eeab99292e1ad3fa1938634f247e24922c4dc527ae212ee53a75589c169eaca              882 Packages.bz2
- 7ce5ce923da37ebf6ae45d97c30a2a41eb51009d89957611208e149fde6980a8              721 Packages.gz
- 12f9941653e0636f0d3b4048853a3960ddcb8c06bb5b3b1e45ad436977752cf0              792 Packages.xz
- 6b6e1405526e11e3fecd7e6784a24356ff4499443ca28c6fe9396fde42489d92              718 Packages.zst
+ 11d10d183b9e753cc5f54331216a9e4729bdf3e199a38cc3d20c87d2ab7bbd7d             1715 Packages
+ 66dcf287a5c1067e231acae7cf1202ca62bd3fd4d685cef185aa3c89144a3805              889 Packages.bz2
+ 8ac09575ca5aec141baab5d98259f88c0671d4a18a386a69a674f3c3740bf3c3              718 Packages.gz
+ 1ea5f303ee6ce078ab14d4b4c83fd2bdc10838286e9cb3fb555aa59090c76182              788 Packages.xz
+ 759bf09e9a738963d1b48faa82e5ffaa7518cafc23cff0a5fb6030b5a421c55f              717 Packages.zst
 SHA512:
- 10efcc0b056c26cc306b975131a155c5dd57c8afbf82bb2b96a1010cbbb0a12d2eb453792559ce29dd640e895a802fcde3049c6c4d630a367b8156d6970ae338             1715 Packages
- 5d5fd8b747ac6f89c625f6cd65048cfffae3eb3edb568c56c7db2ef032a5a20d9f1a533710f5445fe449008b838cd629b40509ef66205b2f7d49371e375b766d              882 Packages.bz2
- 7fa5195332cf2d6977fb12b98277a47a8bf7513ac17756fd8823419f1e12890641d98cd8aa43dbadb9ff38eb3960f171207680b2f40bfbd54684249f197c5005              721 Packages.gz
- 4b034ca68fc37f8604f6a21ab34c1ddb828ff70437dc8e20f5b223c568e0d6d33dc9bce3911eefbed4a5c4614363c9f10e5bab86609a1449fe9f7a11c6503973              792 Packages.xz
- efdfddc99de5e34216f75d4ce84da7708849d87aed2e7979791d6b423e56f7d59941100da6518276f5f9f96bc97680ea0505852d623ab27a44d1e751c889f74a              718 Packages.zst
+ 6e076d0138630585c219a1959650964771045b976106dec5fe4721b38a2231ace3880991bee3c47265fa63345eb94b7c207a2c23bcb2dba0da415c6518449d43             1715 Packages
+ d032ad18eb9b8cabd6c89606fb9cacc77acf77170d48d6c31109867c5276aa55f3ae34871d80f25009937d804dd383cbfad9bd566a1f7d5d6b9fdcac4bf13645              889 Packages.bz2
+ c9a1fbdf0b65a14e005fd6a3829154715fba76b749221ab963f3ac453139d2bb5009533566084a4d4453bc84fe4f3baa8106ff81edc6ad5e5acd97ecd4303b7d              718 Packages.gz
+ 7c5c0bacec33ac00eddae50067841a3459cd789dee4de70c711d42f69219d281b7ce2fee32e57f558f4b661f2f340c29950acb3f60b6b047fcc8d385d77b5cc3              788 Packages.xz
+ 9a5e3f127c153a46198bd14c7facec02d63003b549890bd7d30ceb2af413f5f920f9d60e384bd341805964f3897cd9752837647d5d8ceda826fda433e11ec224              717 Packages.zst

@@ -1,14 +1,14 @@
 Package: com.hobang.carplay
-Version: 1.5.12
+Version: 1.5.13
 Architecture: iphoneos-arm
 Maintainer: HoBang Developer
-Installed-Size: 720
+Installed-Size: 768
 Depends: mobilesubstrate (>= 0.9.5000) | ellekit, preferenceloader
 Filename: debs/HoBang_iOS_Rootful_Sileo.deb
-Size: 105142
-MD5sum: 6dc42168c445ecb447efa037fe283ff0
-SHA1: 233987a4dcc4fbb76cf3bc94c89a5049e2ef7dd5
-SHA256: 0f85f1c2f7e297eead9c46295160cf1d9ab409312718a0be5880e31e6235d0e0
+Size: 116634
+MD5sum: 6a3c5a684e30cd043295f922d85fc668
+SHA1: b98a9d606fb948ee255ce2c1ce050e284feca7a1
+SHA256: 6405fac21bce228bdca7b76ea91ca282131007c3454046b85d58273547c4ea3a
 Section: Tweaks
 Description: HoBang CarPlay Cockpit sieu nhe cho iOS Jailbreak (Sileo). Ho tro chay ung dung iPhone tren man hinh zin CarPlay, 6 kieu chia man hinh + Setup gan nhat, man hinh chao HoBang, GPS toc do, Ngủ sau tiet kiem pin va che do LITE cho may RAM 2GB.
 Tag: compatible_min::ios13.0, compatible_max::ios18.9
@@ -17,16 +17,16 @@ Name: HoBang
 Sileodepiction: https://bangholam.github.io/HoBang/depictions/com.hobang.carplay.json
 
 Package: com.hobang.carplay
-Version: 1.5.12
+Version: 1.5.13
 Architecture: iphoneos-arm64
 Maintainer: HoBang Developer
-Installed-Size: 720
+Installed-Size: 768
 Depends: mobilesubstrate (>= 0.9.5000) | ellekit, preferenceloader
 Filename: debs/HoBang_iOS_Rootless_Sileo.deb
-Size: 106268
-MD5sum: 2d2bd29453737e5b8f94ca1bd90fb028
-SHA1: 449ee5173b96ed5a3cc81c4e00410eba50ff7d4d
-SHA256: 4b3a4864bfd5bdadafd7256781e93e5884c0470eb4df067dad903cc276a73dfe
+Size: 114670
+MD5sum: 6942ff0eba95157c3786e14b0409543d
+SHA1: 8d19231d482de41fef3da22969a1940dcd93a083
+SHA256: ea306c163a4eedd1ead74dacdf03db4ded57ed0616bf4798e31462bac7a84106
 Section: Tweaks
 Description: HoBang CarPlay Cockpit sieu nhe cho iOS Jailbreak (Sileo). Ho tro chay ung dung iPhone tren man hinh zin CarPlay, 6 kieu chia man hinh + Setup gan nhat, man hinh chao HoBang, GPS toc do, Ngủ sau tiet kiem pin va che do LITE cho may RAM 2GB.
 Tag: compatible_min::ios13.0, compatible_max::ios18.9

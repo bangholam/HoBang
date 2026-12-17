@@ -163,7 +163,16 @@ static void HBToggleDashboardCallback(CFNotificationCenterRef center,
 
 @end
 
-#pragma mark - CarPlay Policy Whitelist Hooks (iOS 13 - 18)
+#pragma mark - CarPlay Policy Whitelist Hooks (Chuẩn CarBridge cho iOS 13 - 18)
+
+static void HBApplyCarBridgePolicy(CRCarPlayAppPolicy *policy) {
+    if (!policy) return;
+    if ([policy respondsToSelector:@selector(setCarPlaySupported:)]) policy.carPlaySupported = YES;
+    if ([policy respondsToSelector:@selector(setCanDisplayOnCarScreen:)]) policy.canDisplayOnCarScreen = YES;
+    if ([policy respondsToSelector:@selector(setShowsNotifications:)]) policy.showsNotifications = YES;
+    if ([policy respondsToSelector:@selector(setBadgesAppIcon:)]) policy.badgesAppIcon = YES;
+    if ([policy respondsToSelector:@selector(setLaunchUsingSiri:)]) policy.launchUsingSiri = NO;
+}
 
 %group CarPlayPolicyHooks
 
@@ -177,9 +186,7 @@ static void HBToggleDashboardCallback(CFNotificationCenterRef center,
 
         NSString *bid = [declaration respondsToSelector:@selector(bundleIdentifier)] ? declaration.bundleIdentifier : nil;
         if (bid.length > 0 && [prefs isAppEnabledForCarPlay:bid]) {
-            if ([policy respondsToSelector:@selector(setCarPlaySupported:)]) policy.carPlaySupported = YES;
-            if ([policy respondsToSelector:@selector(setCanDisplayOnCarScreen:)]) policy.canDisplayOnCarScreen = YES;
-            if ([policy respondsToSelector:@selector(setShowsNotifications:)]) policy.showsNotifications = YES;
+            HBApplyCarBridgePolicy(policy);
         }
     } @catch (NSException *e) {}
     return policy;
@@ -193,8 +200,7 @@ static void HBToggleDashboardCallback(CFNotificationCenterRef center,
 
         NSString *bid = [declaration respondsToSelector:@selector(bundleIdentifier)] ? declaration.bundleIdentifier : nil;
         if (bid.length > 0 && [prefs isAppEnabledForCarPlay:bid]) {
-            if ([policy respondsToSelector:@selector(setCarPlaySupported:)]) policy.carPlaySupported = YES;
-            if ([policy respondsToSelector:@selector(setCanDisplayOnCarScreen:)]) policy.canDisplayOnCarScreen = YES;
+            HBApplyCarBridgePolicy(policy);
         }
     } @catch (NSException *e) {}
     return policy;

@@ -143,6 +143,9 @@
 @property (nonatomic, assign, getter=isCarPlaySupported) BOOL carPlaySupported;
 @property (nonatomic, assign) BOOL canDisplayOnCarScreen;
 @property (nonatomic, assign) BOOL showsNotifications;
+@property (nonatomic, assign) BOOL badgesAppIcon;
+@property (nonatomic, assign) BOOL launchUsingSiri;
+@property (nonatomic, assign) NSUInteger applicationCategory;
 @end
 
 @interface CRCarPlayAppDeclaration : NSObject

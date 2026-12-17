@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Tạo kho Sileo chuẩn APT (đủ SHA256/MD5Sum trong Release + Packages.gz/bz2/xz/zst)
+# Tạo kho Sileo chuẩn APT (chạy mượt trên CẢ macOS và Linux, đầy đủ MD5Sum/SHA1/SHA256/SHA512)
 
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 DIST_DIR="$ROOT_DIR/dist"
@@ -19,7 +19,31 @@ fi
 cp "$DIST_DIR"/*.deb "$REPO_DIR/debs/"
 
 cd "$REPO_DIR"
-dpkg-scanpackages -m debs > Packages
+
+# Sinh file Packages bằng dpkg-scanpackages (hoặc fallback python3 + dpkg-deb trên macOS)
+if command -v dpkg-scanpackages >/dev/null 2>&1 && dpkg-scanpackages -m debs > Packages 2>/dev/null && [ -s Packages ]; then
+  echo "[*] Đã sinh Packages bằng dpkg-scanpackages"
+else
+  echo "[*] Sinh Packages bằng python3 + dpkg-deb..."
+  python3 - <<'PYEOF'
+import glob, hashlib, os, subprocess
+
+entries = []
+for deb in sorted(glob.glob("debs/*.deb")):
+    ctrl = subprocess.check_output(["dpkg-deb", "-f", deb]).decode("utf-8").strip()
+    data = open(deb, "rb").read()
+    size = len(data)
+    md5 = hashlib.md5(data).hexdigest()
+    sha1 = hashlib.sha1(data).hexdigest()
+    sha256 = hashlib.sha256(data).hexdigest()
+    block = f"{ctrl}\nFilename: {deb}\nSize: {size}\nMD5sum: {md5}\nSHA1: {sha1}\nSHA256: {sha256}\n"
+    entries.append(block)
+
+with open("Packages", "w", encoding="utf-8", newline="\n") as f:
+    f.write("\n".join(entries) + "\n")
+PYEOF
+fi
+
 gzip -9kc Packages > Packages.gz
 bzip2 -9kc Packages > Packages.bz2
 xz -9kc Packages > Packages.xz
@@ -27,17 +51,41 @@ if command -v zstd >/dev/null 2>&1; then
   zstd -19 -k -f Packages -o Packages.zst
 fi
 
-# Tạo file Release chuẩn APT có đầy đủ MD5Sum, SHA1, SHA256, SHA512 cho Sileo 2.x
-apt-ftparchive \
-  -o APT::FTPArchive::Release::Origin="HoBang CarPlay" \
-  -o APT::FTPArchive::Release::Label="HoBang CarPlay" \
-  -o APT::FTPArchive::Release::Suite="stable" \
-  -o APT::FTPArchive::Release::Version="${IOS_VER}" \
-  -o APT::FTPArchive::Release::Codename="ios" \
-  -o APT::FTPArchive::Release::Architectures="iphoneos-arm iphoneos-arm64 iphoneos-arm64e" \
-  -o APT::FTPArchive::Release::Components="main" \
-  -o APT::FTPArchive::Release::Description="HoBang CarPlay Split-Screen Official Sileo Repo" \
-  release . > Release
+# Sinh file Release chuẩn APT/Sileo 2.x (đủ Date + MD5Sum + SHA1 + SHA256 + SHA512 trên cả macOS & Linux)
+IOS_VER="$IOS_VER" python3 - <<'PYEOF'
+import email.utils, hashlib, os
+
+ver = os.environ.get("IOS_VER", "1.5.0")
+now = email.utils.formatdate(usegmt=True)
+targets = [f for f in ["Packages", "Packages.bz2", "Packages.gz", "Packages.xz", "Packages.zst"] if os.path.isfile(f)]
+
+def section(algo_name, header):
+    lines = [f"{header}:"]
+    for fn in targets:
+        data = open(fn, "rb").read()
+        h = hashlib.new(algo_name, data).hexdigest()
+        lines.append(f" {h} {len(data):16d} {fn}")
+    return "\n".join(lines)
+
+content = "\n".join([
+    "Origin: HoBang CarPlay",
+    "Label: HoBang CarPlay",
+    "Suite: stable",
+    f"Version: {ver}",
+    "Codename: ios",
+    f"Date: {now}",
+    "Architectures: iphoneos-arm iphoneos-arm64 iphoneos-arm64e",
+    "Components: main",
+    "Description: HoBang CarPlay Split-Screen Official Sileo Repo",
+    section("md5", "MD5Sum"),
+    section("sha1", "SHA1"),
+    section("sha256", "SHA256"),
+    section("sha512", "SHA512"),
+]) + "\n"
+
+with open("Release", "w", encoding="utf-8", newline="\n") as f:
+    f.write(content)
+PYEOF
 
 cat > depictions/com.hobang.carplay.json <<EOF
 {
@@ -55,7 +103,7 @@ cat > depictions/com.hobang.carplay.json <<EOF
         },
         {
           "class": "DepictionMarkdownView",
-          "markdown": "Ứng dụng chia màn hình CarPlay siêu nhẹ trên màn hình zin ô tô dành cho iPhone đã Jailbreak.\\n\\n- Mở mọi ứng dụng trên iPhone (YouTube, Google Maps, Vietmap, Zalo, Spotify...) lên màn hình CarPlay.\\n- 6 kiểu chia màn hình chuẩn gọn gàng + kéo tự do vách ngăn + Setup chia màn hình gần nhất (1 chạm).\\n- Màn hình khởi động **HoBang**, cụm đồng hồ tốc độ GPS, nút Siri, điều khiển nhạc, tự ghim vị trí đỗ xe.\\n- Chế độ **LITE** tự tối ưu RAM chạy mượt trên cả iPhone 6s / SE / 7 / 8 (2GB RAM).\\n- Cập nhật liên tục tự động mỗi khi chỉnh sửa mã nguồn trên GitHub."
+          "markdown": "Ứng dụng chia màn hình CarPlay siêu nhẹ trên màn hình zin ô tô dành cho iPhone đã Jailbreak (biên dịch chuẩn Apple Xcode arm64e New PAC ABI).\\n\\n- Mở mọi ứng dụng trên iPhone (YouTube, Google Maps, Vietmap, Zalo, Spotify...) lên màn hình CarPlay.\\n- 6 kiểu chia màn hình chuẩn gọn gàng + kéo tự do vách ngăn + Setup chia màn hình gần nhất (1 chạm).\\n- Màn hình khởi động **HoBang**, cụm đồng hồ tốc độ GPS, nút Siri, điều khiển nhạc, tự ghim vị trí đỗ xe.\\n- Hỗ trợ đầy đủ Cài đặt iOS → HoBang và tự động cập nhật qua Sileo."
         }
       ]
     },
@@ -69,7 +117,7 @@ cat > depictions/com.hobang.carplay.json <<EOF
         },
         {
           "class": "DepictionMarkdownView",
-          "markdown": "- Hỗ trợ Rootless (iOS 15-18), Rootful (iOS 13-14) và RootHide.\\n- Tự động biên dịch & phát hành liên tục qua GitHub Actions."
+          "markdown": "- Biên dịch trực tiếp bằng Apple Xcode trên macOS (chuẩn arm64e New PAC ABI 0x80000002 cho iPhone XS/11/12/13/14 iOS 15–18 Dopamine).\\n- Đóng gói đầy đủ PreferenceLoader (hiện mục HoBang trong Cài đặt iOS).\\n- Đồng bộ bộ hook CRCarPlayAppPolicyEvaluator chuẩn CarBridge."
         }
       ]
     }

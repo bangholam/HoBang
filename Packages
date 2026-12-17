@@ -8,13 +8,13 @@ Depends: mobilesubstrate (>= 0.9.5000) | ellekit, preferenceloader
 Tag: compatible_min::ios13.0, compatible_max::ios18.9
 SileoDepiction: https://bangholam.github.io/HoBang/depictions/com.hobang.carplay.json
 Architecture: iphoneos-arm
-Version: 1.5.31
+Version: 1.5.32
 Installed-Size: 720
 Filename: debs/HoBang_iOS_Rootful_Sileo.deb
-Size: 104696
-MD5sum: 5eced101d70c08b47ac801cba26991a7
-SHA1: fdc13fcf7e007461f4eb40385a3fa5384a75cfef
-SHA256: ae6550f888cc7bdb0c826e54b4ec02676919471ffc98d63e88c37a80bbead69f
+Size: 104492
+MD5sum: aeb291022f8fe9e65befe89132b9a511
+SHA1: f0b9c65243ffabe29fc2eb154cd2f8f0cf29c40b
+SHA256: 1cbfd51a6664f67d8b5b896cda7ef818d4a9d746e82715133cfc0d1bdaf1dcae
 
 Package: com.hobang.carplay
 Name: HoBang
@@ -26,11 +26,11 @@ Depends: mobilesubstrate (>= 0.9.5000) | ellekit, preferenceloader
 Tag: compatible_min::ios13.0, compatible_max::ios18.9
 SileoDepiction: https://bangholam.github.io/HoBang/depictions/com.hobang.carplay.json
 Architecture: iphoneos-arm64
-Version: 1.5.31
-Installed-Size: 724
+Version: 1.5.32
+Installed-Size: 720
 Filename: debs/HoBang_iOS_Rootless_Sileo.deb
-Size: 98528
-MD5sum: 6a55992916dc34df6abd9fa775963c12
-SHA1: 70ae811cd281a007865cf9d81049f9d8f865d11d
-SHA256: dfcbac487d187e5218cc8aec5df3053a2421b4f774ff2aaef76e7393b7197721
+Size: 98844
+MD5sum: 2c91e1b6df4e349ae51aaedf76a6484f
+SHA1: f35ebb9d749cda30e6c3bd85b1b847eb196e9780
+SHA256: 0bf64eeb04078fca90e9f3ea7320923a47efad9c8002de67c5b39746548528b7
 

@@ -32,16 +32,23 @@ jobs:
       - name: Install build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential curl git unzip zip perl fakeroot rsync dpkg-dev xz-utils apt-utils zstd python3
+          sudo apt-get install -y build-essential curl git unzip zip perl fakeroot rsync dpkg-dev xz-utils apt-utils zstd python3 libz3-dev libxml2 libncurses6
 
-      - name: Install Theos (Linux iOS Toolchain + SDK)
+      - name: Install Theos + Apple Swift-LLVM Toolchain (arm64e New ABI)
         env:
           CI: true
           THEOS: /home/runner/theos
         run: |
-          bash -c "$(curl -fsSL https://raw.githubusercontent.com/theos/theos/master/bin/install-theos)" < /dev/null
-          echo "THEOS=/home/runner/theos" >> $GITHUB_ENV
-          echo "/home/runner/theos/bin" >> $GITHUB_PATH
+          git clone --recursive --depth 1 https://github.com/theos/theos.git "$THEOS"
+          mkdir -p "$THEOS/sdks" "$THEOS/toolchain"
+          curl -fsSL "https://github.com/theos/sdks/releases/latest/download/iPhoneOS16.5.sdk.tar.xz" -o /tmp/sdk.tar.xz
+          tar -xf /tmp/sdk.tar.xz -C "$THEOS/sdks/"
+          curl -fsSL "https://github.com/kabiroberai/swift-toolchain-linux/releases/download/v2.3.0/swift-5.8-ubuntu22.04.tar.xz" -o /tmp/toolchain.tar.xz
+          tar -xf /tmp/toolchain.tar.xz -C "$THEOS/toolchain/"
+          ls -la "$THEOS/toolchain/linux/iphone/bin" | head -n 20
+          "$THEOS/toolchain/linux/iphone/bin/clang" --version
+          echo "THEOS=$THEOS" >> $GITHUB_ENV
+          echo "$THEOS/bin" >> $GITHUB_PATH
 
       - name: Build Rootless & Rootful .deb + Sileo Repo
         working-directory: ios
@@ -49,6 +56,47 @@ jobs:
           chmod +x scripts/build_all.sh scripts/build_sileo_repo.sh
           ./scripts/build_all.sh
           ./scripts/build_sileo_repo.sh
+
+      - name: Verify Mach-O arm64e ABI headers in Rootless .deb
+        run: |
+          python3 - <<'PYEOF'
+          import os, struct, subprocess, tempfile
+          deb = "ios/dist/HoBang_iOS_Rootless_Sileo.deb"
+          with tempfile.TemporaryDirectory() as td:
+              subprocess.check_call(["dpkg-deb", "-x", deb, td])
+              for rel in [
+                  "var/jb/Library/MobileSubstrate/DynamicLibraries/HoBang.dylib",
+                  "var/jb/Library/PreferenceBundles/HoBangPrefs.bundle/HoBangPrefs",
+              ]:
+                  path = os.path.join(td, rel)
+                  b = open(path, "rb").read()
+                  magic, nfat = struct.unpack(">II", b[:8])
+                  print(f"=== {os.path.basename(path)} (magic=0x{magic:08x}, slices={nfat}) ===")
+                  for i in range(nfat):
+                      ct, cs, off, sz, _ = struct.unpack(">IIIII", b[8+i*20:28+i*20])
+                      m_ct, m_cs, _, ncmds = struct.unpack("<IIII", b[off+4:off+20])
+                      print(f"  SLICE[{i}]: fat_cs=0x{cs:08x} macho_cs=0x{m_cs:08x} size={sz}")
+                      p = off + 32
+                      for _ in range(ncmds):
+                          cmd, cmdsz = struct.unpack("<II", b[p:p+8])
+                          if cmd == 0x32:
+                              plat, minos, sdk = struct.unpack("<III", b[p+8:p+20])
+                              print(f"    LC_BUILD_VERSION: minos={minos>>16}.{(minos>>8)&255} sdk={sdk>>16}.{(sdk>>8)&255}")
+                          elif cmd == 0x80000034:
+                              doff, dsz = struct.unpack("<II", b[p+8:p+16])
+                              ho = off + doff
+                              starts_off = struct.unpack("<I", b[ho+4:ho+8])[0]
+                              so = ho + starts_off
+                              sc = struct.unpack("<I", b[so:so+4])[0]
+                              fmts = []
+                              for s in range(sc):
+                                  sio = struct.unpack("<I", b[so+4+s*4:so+8+s*4])[0]
+                                  if sio:
+                                      pf = struct.unpack("<H", b[so+sio+6:so+sio+8])[0]
+                                      fmts.append(f"seg{s}={pf}")
+                              print(f"    LC_DYLD_CHAINED_FIXUPS: {', '.join(fmts)}")
+                          p += cmdsz
+          PYEOF
 
       - name: Publish .deb files to GitHub Release (latest)
         env:
@@ -75,7 +123,7 @@ jobs:
           cp -R ios/sileo-repo/* /tmp/ghp/
           cd /tmp/ghp
           git add -A
-          git diff --cached --quiet || (git commit -m "Update Sileo Repo v${HOBANG_IOS_VERSION}" && git push -u origin gh-pages)
+          git diff --cached --quiet || (git commit -m "Update Sileo Repo v${HOBANG_IOS_VERSION} (Swift-LLVM arm64e)" && git push -u origin gh-pages)
 
       - name: Upload Sileo .deb Artifacts
         uses: actions/upload-artifact@v4

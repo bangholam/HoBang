@@ -1,14 +1,19 @@
 # HoBang for iOS (Jailbreak CarPlay Tweak - Sileo)
-# Build Rootless (iOS 15-18: Dopamine / palera1n): make package THEOS_PACKAGE_SCHEME=rootless FINALPACKAGE=1
-# Build Rootful  (iOS 13-14: checkra1n / unc0ver / Taurine): make package FINALPACKAGE=1
+# Rootless (iOS 15-18: Dopamine / palera1n): TARGET 15.0 để xuất chuẩn arm64e New PAC ABI (fix đen màn trên iPhone XS/11/12/13/14+)
+# Rootful  (iOS 13-14: checkra1n / unc0ver / Taurine): TARGET 13.0
 
-TARGET := iphone:clang:latest:13.0
-ARCHS := arm64 arm64e
+ifeq ($(THEOS_PACKAGE_SCHEME),rootless)
+	TARGET := iphone:clang:latest:15.0
+	ARCHS := arm64 arm64e
+else
+	TARGET := iphone:clang:latest:13.0
+	ARCHS := arm64 arm64e
+endif
+
 INSTALL_TARGET_PROCESSES = SpringBoard CarPlayApp
 
-# Tối ưu dung lượng và RAM tuyệt đối cho cả iPhone cấu hình yếu (iPhone 6s / SE / 7 / 8)
-ADDITIONAL_CFLAGS += -Os -fobjc-arc -fvisibility=hidden -Wno-deprecated-declarations
-ADDITIONAL_OBJCFLAGS += -Os -fobjc-arc -fvisibility=hidden -Wno-deprecated-declarations
+ADDITIONAL_CFLAGS += -Os -fobjc-arc -Wno-deprecated-declarations
+ADDITIONAL_OBJCFLAGS += -Os -fobjc-arc -Wno-deprecated-declarations
 
 include $(THEOS)/makefiles/common.mk
 
@@ -27,8 +32,6 @@ HoBang_FILES = \
 
 HoBang_CFLAGS = -fobjc-arc -Iinclude -Isrc
 HoBang_FRAMEWORKS = UIKit Foundation CoreGraphics QuartzCore CoreLocation MediaPlayer AVFoundation
-# Tất cả private API (FrontBoard, CarKit, CarPlayServices, MediaRemote, MobileCoreServices)
-# được nạp động an toàn lúc chạy (objc_getClass / dlopen) -> biên dịch sạch trên mọi iOS SDK.
 
 include $(THEOS_MAKE_PATH)/tweak.mk
 

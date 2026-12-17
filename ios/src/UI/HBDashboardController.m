@@ -251,52 +251,56 @@ static const CGFloat kHBPaneSpacing = 7.0;
 #pragma mark - Attach / Detach CarPlay Screen
 
 - (void)attachToCarScreen:(UIScreen *)carScreen {
-    if (!carScreen) return;
+    if (!carScreen || carScreen == [UIScreen mainScreen]) return;
     HBPreferences *prefs = [HBPreferences sharedInstance];
     if (!prefs.enabled) return;
 
-    self.carScreen = carScreen;
-    self.tripStartTime = CACurrentMediaTime();
-    [[HBDriverAssist sharedInstance] exitDeepSleep];
+    @try {
+        self.carScreen = carScreen;
+        self.tripStartTime = CACurrentMediaTime();
+        [[HBDriverAssist sharedInstance] exitDeepSleep];
 
-    if ([carScreen respondsToSelector:@selector(displayConfiguration)]) {
-        [[HBSceneHostManager sharedInstance] updateCarDisplayConfiguration:[carScreen displayConfiguration]];
-    }
+        if ([carScreen respondsToSelector:@selector(displayConfiguration)]) {
+            [[HBSceneHostManager sharedInstance] updateCarDisplayConfiguration:[carScreen displayConfiguration]];
+        }
 
-    if (!self.overlayWindow) {
-        HBDashboardWindow *win = nil;
-        for (UIScene *cs in [UIApplication sharedApplication].connectedScenes) {
-            if ([cs isKindOfClass:[UIWindowScene class]] && ((UIWindowScene *)cs).screen == carScreen) {
-                win = [[HBDashboardWindow alloc] initWithWindowScene:(UIWindowScene *)cs];
-                break;
+        if (!self.overlayWindow) {
+            HBDashboardWindow *win = nil;
+            for (UIScene *cs in [UIApplication sharedApplication].connectedScenes) {
+                if ([cs isKindOfClass:[UIWindowScene class]] && ((UIWindowScene *)cs).screen == carScreen) {
+                    win = [[HBDashboardWindow alloc] initWithWindowScene:(UIWindowScene *)cs];
+                    break;
+                }
             }
+            if (!win) {
+                win = [[HBDashboardWindow alloc] initWithFrame:carScreen.bounds];
+                win.screen = carScreen;
+            }
+            win.frame = carScreen.bounds;
+            win.windowLevel = UIWindowLevelAlert + 50.0;
+            win.backgroundColor = [UIColor clearColor];
+            win.rootViewController = self;
+            win.restorePillButton = self.restorePillButton;
+            self.overlayWindow = win;
+        } else {
+            self.overlayWindow.frame = carScreen.bounds;
         }
-        if (!win) {
-            win = [[HBDashboardWindow alloc] initWithFrame:carScreen.bounds];
-            win.screen = carScreen;
+
+        self.overlayWindow.hidden = NO;
+        self.overlayWindow.restorePillButton = self.restorePillButton;
+        self.restorePillButton.frame = CGRectMake(carScreen.bounds.size.width - 52.0, 12.0, 40.0, 40.0);
+
+        // Bắt đầu theo dõi GPS tốc độ + Đồng hồ + Now Playing + Watchdog RAM
+        [self startLiveTelemetry];
+
+        if (prefs.autoLaunchOnCarPlay) {
+            [self setMinimized:NO];
+            [self showSplashOverlay];
+        } else {
+            [self setMinimized:YES];
         }
-        win.frame = carScreen.bounds;
-        win.windowLevel = UIWindowLevelAlert + 50.0;
-        win.backgroundColor = [UIColor clearColor];
-        win.rootViewController = self;
-        win.restorePillButton = self.restorePillButton;
-        self.overlayWindow = win;
-    } else {
-        self.overlayWindow.frame = carScreen.bounds;
-    }
-
-    [self.overlayWindow makeKeyAndVisible];
-    self.overlayWindow.restorePillButton = self.restorePillButton;
-    self.restorePillButton.frame = CGRectMake(carScreen.bounds.size.width - 52.0, 12.0, 40.0, 40.0);
-
-    // Bắt đầu theo dõi GPS tốc độ + Đồng hồ + Now Playing + Watchdog RAM
-    [self startLiveTelemetry];
-
-    if (prefs.autoLaunchOnCarPlay) {
-        [self setMinimized:NO];
-        [self showSplashOverlay];
-    } else {
-        [self setMinimized:YES];
+    } @catch (NSException *e) {
+        NSLog(@"[HoBang] attachToCarScreen exception: %@", e);
     }
 }
 

@@ -34,21 +34,32 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y build-essential curl git unzip zip perl fakeroot rsync dpkg-dev xz-utils apt-utils zstd python3 libz3-dev libxml2 libncurses6
 
-      - name: Install Theos + Apple Swift-LLVM Toolchain (arm64e New ABI)
+      - name: Install Theos + L1ghtmann LLVM 19 Toolchain (arm64e New ABI + ld64 956.6)
         env:
           CI: true
           THEOS: /home/runner/theos
         run: |
           git clone --recursive --depth 1 https://github.com/theos/theos.git "$THEOS"
-          mkdir -p "$THEOS/sdks" "$THEOS/toolchain"
+          mkdir -p "$THEOS/sdks" "$THEOS/toolchain/linux/iphone" /tmp/tc_unpack
           curl -fsSL "https://github.com/theos/sdks/releases/latest/download/iPhoneOS16.5.sdk.tar.xz" -o /tmp/sdk.tar.xz
           tar -xf /tmp/sdk.tar.xz -C "$THEOS/sdks/"
-          curl -fsSL "https://github.com/kabiroberai/swift-toolchain-linux/releases/download/v2.3.0/swift-5.8-ubuntu22.04.tar.xz" -o /tmp/toolchain.tar.xz
-          tar -xf /tmp/toolchain.tar.xz -C "$THEOS/toolchain/"
-          ls -la "$THEOS/toolchain/linux/iphone/bin" | head -n 20
+          curl -fsSL "https://github.com/L1ghtmann/llvm-project/releases/download/main-update_3-eabca92/iOSToolchain-x86_64.tar.xz" -o /tmp/toolchain.tar.xz
+          tar -xf /tmp/toolchain.tar.xz -C /tmp/tc_unpack
+          if [ -d /tmp/tc_unpack/bin ]; then
+            mv /tmp/tc_unpack/* "$THEOS/toolchain/linux/iphone/"
+          elif [ -d /tmp/tc_unpack/linux/iphone/bin ]; then
+            mv /tmp/tc_unpack/linux/iphone/* "$THEOS/toolchain/linux/iphone/"
+          else
+            BIN_DIR="$(find /tmp/tc_unpack -maxdepth 3 -name bin -type d | head -n 1)"
+            mv "$(dirname "$BIN_DIR")"/* "$THEOS/toolchain/linux/iphone/"
+          fi
+          rm -rf /tmp/tc_unpack /tmp/toolchain.tar.xz /tmp/sdk.tar.xz
+          ls -la "$THEOS/toolchain/linux/iphone/bin" | head -n 25
           "$THEOS/toolchain/linux/iphone/bin/clang" --version
+          "$THEOS/toolchain/linux/iphone/bin/ld64" -v || true
           echo "THEOS=$THEOS" >> $GITHUB_ENV
           echo "$THEOS/bin" >> $GITHUB_PATH
+          echo "$THEOS/toolchain/linux/iphone/bin" >> $GITHUB_PATH
 
       - name: Build Rootless & Rootful .deb + Sileo Repo
         working-directory: ios
@@ -57,11 +68,12 @@ jobs:
           ./scripts/build_all.sh
           ./scripts/build_sileo_repo.sh
 
-      - name: Verify Mach-O arm64e ABI headers in Rootless .deb
+      - name: Verify Mach-O arm64e ABI & ObjC PAC DA signatures in Rootless .deb
         run: |
           python3 - <<'PYEOF'
-          import os, struct, subprocess, tempfile
+          import os, struct, subprocess, sys, tempfile
           deb = "ios/dist/HoBang_iOS_Rootless_Sileo.deb"
+          ok = True
           with tempfile.TemporaryDirectory() as td:
               subprocess.check_call(["dpkg-deb", "-x", deb, td])
               for rel in [
@@ -72,10 +84,15 @@ jobs:
                   b = open(path, "rb").read()
                   magic, nfat = struct.unpack(">II", b[:8])
                   print(f"=== {os.path.basename(path)} (magic=0x{magic:08x}, slices={nfat}) ===")
+                  checked_objc = False
                   for i in range(nfat):
                       ct, cs, off, sz, _ = struct.unpack(">IIIII", b[8+i*20:28+i*20])
                       m_ct, m_cs, _, ncmds = struct.unpack("<IIII", b[off+4:off+20])
                       print(f"  SLICE[{i}]: fat_cs=0x{cs:08x} macho_cs=0x{m_cs:08x} size={sz}")
+                      is_arm64e = (cs & 0xFF) == 2
+                      if is_arm64e and (cs != 0x80000002 or m_cs != 0x80000002):
+                          print("  [FAIL] arm64e cpusubtype is not 0x80000002!")
+                          ok = False
                       p = off + 32
                       for _ in range(ncmds):
                           cmd, cmdsz = struct.unpack("<II", b[p:p+8])
@@ -95,23 +112,37 @@ jobs:
                                       pf = struct.unpack("<H", b[so+sio+6:so+sio+8])[0]
                                       fmts.append(f"seg{s}={pf}")
                               print(f"    LC_DYLD_CHAINED_FIXUPS: {', '.join(fmts)}")
-                          elif cmd == 0x19 and i == 1:
-                              sn = b[p+8:p+24].rstrip(b"\x00").decode("ascii", "ignore")
+                          elif cmd == 0x19 and is_arm64e:
                               nsects = struct.unpack("<I", b[p+64:p+68])[0]
                               for s in range(nsects):
                                   sp = p + 72 + s * 80
                                   secn = b[sp:sp+16].rstrip(b"\x00").decode("ascii", "ignore")
                                   if secn == "__objc_data":
+                                      checked_objc = True
                                       foff = struct.unpack("<I", b[sp+48:sp+52])[0]
-                                      for q in (0, 8, 16, 32):
+                                      for q, label in ((0, "isa"), (8, "super"), (16, "cache"), (32, "ro")):
                                           v = struct.unpack("<Q", b[off+foff+q:off+foff+q+8])[0]
                                           auth = (v >> 63) & 1
                                           bind = (v >> 62) & 1
                                           key = (v >> 49) & 3
                                           adiv = (v >> 48) & 1
                                           div = (v >> 32) & 0xFFFF
-                                          print(f"    __objc_data+{q}: 0x{v:016x} auth={auth} bind={bind} key={key} addrDiv={adiv} div=0x{div:04x}")
+                                          kname = ["IA", "IB", "DA", "DB"][key]
+                                          print(f"    __objc_data+{q} ({label}): 0x{v:016x} auth={auth} bind={bind} key={kname} addrDiv={adiv} div=0x{div:04x}")
+                                          if q == 0 and not (auth == 1 and key == 2 and adiv == 1 and div == 0x6ae1):
+                                              print("    [FAIL] __objc_data+0 (isa) missing DA PAC 0x6ae1!")
+                                              ok = False
+                                          if q == 8 and not (auth == 1 and key == 2 and adiv == 1 and div == 0xb5ab):
+                                              print("    [FAIL] __objc_data+8 (super) missing DA PAC 0xb5ab!")
+                                              ok = False
                           p += cmdsz
+                  if not checked_objc:
+                      print("  [FAIL] __objc_data section not found!")
+                      ok = False
+          if not ok:
+              print("VERIFICATION FAILED — NOT PUBLISHING BROKEN ARM64E BINARY!")
+              sys.exit(1)
+          print("ALL ARM64E OBJC PAC DA CHECKS PASSED (MATCHES CHOICY ON IOS 16.2)!")
           PYEOF
 
       - name: Publish .deb files to GitHub Release (latest)
@@ -139,7 +170,7 @@ jobs:
           cp -R ios/sileo-repo/* /tmp/ghp/
           cd /tmp/ghp
           git add -A
-          git diff --cached --quiet || (git commit -m "Update Sileo Repo v${HOBANG_IOS_VERSION} (Swift-LLVM arm64e)" && git push -u origin gh-pages)
+          git diff --cached --quiet || (git commit -m "Update Sileo Repo v${HOBANG_IOS_VERSION} (LLVM 19 arm64e PAC DA)" && git push -u origin gh-pages)
 
       - name: Upload Sileo .deb Artifacts
         uses: actions/upload-artifact@v4

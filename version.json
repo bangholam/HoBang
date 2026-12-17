@@ -1,7 +1,7 @@
 {
-  "versionCode": 151,
-  "versionName": "1.5.1",
+  "versionCode": 152,
+  "versionName": "1.5.2",
   "apkUrl": "https://github.com/bangholam/HoBang/releases/latest/download/HoBang.apk",
-  "notes": "Add GitHub Actions workflow for building Android APK ",
-  "updatedAt": "2026-12-17 00:45 UTC"
+  "notes": "Update portal subtitle to Đồng Hồ Hiệp Anh ",
+  "updatedAt": "2026-12-17 01:05 UTC"
 }

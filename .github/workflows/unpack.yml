@@ -1,0 +1,29 @@
+name: Unpack HoBang Source Tree
+
+on:
+  push:
+    branches: [ main ]
+    paths: [ 'init-monorepo.zip', '.github/workflows/unpack.yml' ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  unpack:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unpack full editable Android & iOS source
+        run: |
+          if [ ! -f init-monorepo.zip ]; then
+            echo "Already unpacked."
+            exit 0
+          fi
+          unzip -o init-monorepo.zip
+          git config user.name "HoBang Bot"
+          git config user.email "actions@github.com"
+          git rm -f init-monorepo.zip
+          git add -A
+          git commit -m "Unpack full editable HoBang Android & iOS source"
+          git push origin main

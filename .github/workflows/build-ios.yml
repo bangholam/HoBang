@@ -28,23 +28,218 @@ jobs:
         run: |
           IOS_VER="1.5.${GITHUB_RUN_NUMBER}"
           echo "HOBANG_IOS_VERSION=${IOS_VER}" >> $GITHUB_ENV
-          echo "Building iOS HoBang v${IOS_VER} with native Apple Xcode Clang"
+          echo "Building iOS HoBang v${IOS_VER} with native Apple Xcode Clang (zero Homebrew)"
 
-      - name: Install Theos + Apple Xcode Dependencies (arm64e ObjC PAC DA)
+      - name: Install Theos + Procursus ldid + Pure-Python dpkg-deb/xz (No Homebrew)
         env:
           CI: true
           THEOS: /Users/runner/theos
-          HOMEBREW_NO_AUTO_UPDATE: 1
-          HOMEBREW_NO_INSTALL_CLEANUP: 1
         run: |
-          brew install ldid dpkg xz zstd
           git clone --recursive --depth 1 https://github.com/theos/theos.git "$THEOS"
-          mkdir -p "$THEOS/sdks"
+          mkdir -p "$THEOS/sdks" "$THEOS/bin"
+
+          # 1) Prebuilt Procursus ldid for macOS x86_64 (1 second, SHA-256 CodeDirectory)
+          curl -fsSL "https://github.com/ProcursusTeam/ldid/releases/download/v2.1.5-procursus8/ldid_macosx_x86_64" -o "$THEOS/bin/ldid"
+          chmod +x "$THEOS/bin/ldid"
+
+          # 2) Patched iPhoneOS 16.5 SDK (with private Preferences.framework headers)
           curl -fsSL "https://github.com/theos/sdks/releases/latest/download/iPhoneOS16.5.sdk.tar.xz" -o /tmp/sdk.tar.xz
           tar -xf /tmp/sdk.tar.xz -C "$THEOS/sdks/"
           rm -f /tmp/sdk.tar.xz
+
+          # 3) Pure-Python xz fallback (only if system xz is missing)
+          if ! command -v xz >/dev/null 2>&1; then
+            cat <<'PYXZ' > "$THEOS/bin/xz"
+          #!/usr/bin/env python3
+          import lzma, sys
+          files = [a for a in sys.argv[1:] if not a.startswith("-")]
+          stdout = any("c" in a[1:] for a in sys.argv[1:] if a.startswith("-") and not a.startswith("--"))
+          if not files:
+              sys.stdout.buffer.write(lzma.compress(sys.stdin.buffer.read()))
+          else:
+              for fn in files:
+                  data = lzma.compress(open(fn, "rb").read())
+                  if stdout:
+                      sys.stdout.buffer.write(data)
+                  else:
+                      open(fn + ".xz", "wb").write(data)
+          PYXZ
+            chmod +x "$THEOS/bin/xz"
+          fi
+
+          # 4) Pure-Python dpkg-deb drop-in (builds standard Sileo/APT ar + control.tar.gz + data.tar.xz)
+          if ! command -v dpkg-deb >/dev/null 2>&1; then
+            cat <<'PYDPKG' > "$THEOS/bin/dpkg-deb"
+          #!/usr/bin/env python3
+          import gzip, io, lzma, os, stat, sys, tarfile, time
+
+          def read_ar(path):
+              raw = open(path, "rb").read()
+              if not raw.startswith(b"!<arch>\n"):
+                  raise RuntimeError(f"Not an ar archive: {path}")
+              idx = 8
+              members = {}
+              while idx < len(raw):
+                  hdr = raw[idx:idx+60]
+                  if len(hdr) < 60:
+                      break
+                  name = hdr[:16].decode("ascii").strip().rstrip("/")
+                  size = int(hdr[48:58].decode("ascii").strip())
+                  data = raw[idx+60:idx+60+size]
+                  members[name] = data
+                  idx += 60 + size + (size % 2)
+              return members
+
+          def open_tar_bytes(name, data):
+              if name.endswith(".xz") or name.endswith(".lzma"):
+                  return tarfile.open(fileobj=lzma.LZMAFile(io.BytesIO(data)), mode="r:*")
+              if name.endswith(".gz"):
+                  return tarfile.open(fileobj=gzip.GzipFile(fileobj=io.BytesIO(data)), mode="r:*")
+              return tarfile.open(fileobj=io.BytesIO(data), mode="r:*")
+
+          def make_tar_bytes(src_dir, exclude_debian=False, compress="xz"):
+              buf = io.BytesIO()
+              mode = "w:xz" if compress == "xz" else "w:gz"
+              with tarfile.open(fileobj=buf, mode=mode, format=tarfile.GNU_FORMAT) as tf:
+                  def reset(ti):
+                      ti.uid = 0
+                      ti.gid = 0
+                      ti.uname = "root"
+                      ti.gname = "root"
+                      return ti
+                  root_ti = tarfile.TarInfo("./")
+                  root_ti.type = tarfile.DIRTYPE
+                  root_ti.mode = 0o755
+                  root_ti.mtime = int(time.time())
+                  tf.addfile(reset(root_ti))
+                  for cur, dirs, files in os.walk(src_dir):
+                      dirs.sort()
+                      files.sort()
+                      if exclude_debian and os.path.abspath(cur) == os.path.abspath(src_dir):
+                          if "DEBIAN" in dirs:
+                              dirs.remove("DEBIAN")
+                      rel_cur = os.path.relpath(cur, src_dir)
+                      for d in dirs:
+                          full = os.path.join(cur, d)
+                          rel = "./" + (d if rel_cur == "." else os.path.join(rel_cur, d)).replace("\\", "/")
+                          if os.path.islink(full):
+                              tf.add(full, arcname=rel, recursive=False, filter=reset)
+                          else:
+                              ti = tf.gettarinfo(full, arcname=rel)
+                              tf.addfile(reset(ti))
+                      for fn in files:
+                          if fn == ".DS_Store" or fn.startswith("._"):
+                              continue
+                          full = os.path.join(cur, fn)
+                          rel = "./" + (fn if rel_cur == "." else os.path.join(rel_cur, fn)).replace("\\", "/")
+                          tf.add(full, arcname=rel, recursive=False, filter=reset)
+              return buf.getvalue()
+
+          def build_deb(stage_dir, out_deb):
+              debian_dir = os.path.join(stage_dir, "DEBIAN")
+              if not os.path.isdir(debian_dir):
+                  raise RuntimeError(f"Missing DEBIAN dir in {stage_dir}")
+              ctrl_bytes = make_tar_bytes(debian_dir, exclude_debian=False, compress="gz")
+              data_bytes = make_tar_bytes(stage_dir, exclude_debian=True, compress="xz")
+              now = int(time.time())
+              out = bytearray(b"!<arch>\n")
+              for name, payload in [
+                  ("debian-binary", b"2.0\n"),
+                  ("control.tar.gz", ctrl_bytes),
+                  ("data.tar.xz", data_bytes),
+              ]:
+                  hdr = f"{name:<16}{now:<12}0     0     100644  {len(payload):<10}`\n".encode("ascii")
+                  assert len(hdr) == 60
+                  out.extend(hdr)
+                  out.extend(payload)
+                  if len(payload) % 2 == 1:
+                      out.extend(b"\n")
+              os.makedirs(os.path.dirname(os.path.abspath(out_deb)), exist_ok=True)
+              open(out_deb, "wb").write(out)
+
+          def main():
+              args = sys.argv[1:]
+              if "--version" in args:
+                  print("Debian 'dpkg-deb' package archive backend version 1.22.0 (darwin).")
+                  return
+              mode = None
+              pos = []
+              i = 0
+              while i < len(args):
+                  a = args[i]
+                  if a in ("-b", "--build"):
+                      mode = "b"
+                  elif a in ("-x", "--extract"):
+                      mode = "x"
+                  elif a in ("-R", "--raw-extract"):
+                      mode = "R"
+                  elif a in ("-c", "--contents"):
+                      mode = "c"
+                  elif a in ("-f", "--field"):
+                      mode = "f"
+                  elif a.startswith("-Z") or a.startswith("-z"):
+                      if len(a) == 2:
+                          i += 1
+                  elif a in ("--root-owner-group", "--nocheck"):
+                      pass
+                  elif a.startswith("-"):
+                      pass
+                  else:
+                      pos.append(a)
+                  i += 1
+
+              if mode == "b":
+                  src = pos[0]
+                  dst = pos[1] if len(pos) > 1 else src.rstrip("/") + ".deb"
+                  if os.path.isdir(dst):
+                      ctrl = open(os.path.join(src, "DEBIAN", "control"), "r", encoding="utf-8").read()
+                      kv = {}
+                      for line in ctrl.splitlines():
+                          if ":" in line:
+                              k, v = line.split(":", 1)
+                              kv[k.strip()] = v.strip()
+                      dst = os.path.join(dst, f"{kv['Package']}_{kv['Version']}_{kv['Architecture']}.deb")
+                  build_deb(src, dst)
+              elif mode in ("x", "R"):
+                  deb, dst = pos[0], pos[1]
+                  os.makedirs(dst, exist_ok=True)
+                  members = read_ar(deb)
+                  for name, data in members.items():
+                      if name.startswith("data.tar"):
+                          with open_tar_bytes(name, data) as tf:
+                              tf.extractall(dst)
+                      elif mode == "R" and name.startswith("control.tar"):
+                          dd = os.path.join(dst, "DEBIAN")
+                          os.makedirs(dd, exist_ok=True)
+                          with open_tar_bytes(name, data) as tf:
+                              tf.extractall(dd)
+              elif mode == "c":
+                  members = read_ar(pos[0])
+                  for name, data in members.items():
+                      if name.startswith("data.tar"):
+                          with open_tar_bytes(name, data) as tf:
+                              for m in tf.getmembers():
+                                  print(f"{stat.filemode(m.mode)} root/root {m.size:8d} {m.name}")
+              elif mode == "f":
+                  members = read_ar(pos[0])
+                  for name, data in members.items():
+                      if name.startswith("control.tar"):
+                          with open_tar_bytes(name, data) as tf:
+                              for m in tf.getmembers():
+                                  if m.name.endswith("control"):
+                                      sys.stdout.write(tf.extractfile(m).read().decode("utf-8"))
+              else:
+                  raise RuntimeError(f"Unsupported dpkg-deb args: {args}")
+
+          if __name__ == "__main__":
+              main()
+          PYDPKG
+            chmod +x "$THEOS/bin/dpkg-deb"
+          fi
+
           xcrun --sdk iphoneos clang --version
           xcodebuild -version
+          "$THEOS/bin/dpkg-deb" --version
           echo "THEOS=$THEOS" >> $GITHUB_ENV
           echo "$THEOS/bin" >> $GITHUB_PATH
 

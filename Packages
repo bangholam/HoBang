@@ -1,14 +1,14 @@
 Package: com.hobang.carplay
-Version: 1.5.6
+Version: 1.5.7
 Architecture: iphoneos-arm
 Maintainer: HoBang Developer
 Installed-Size: 708
 Depends: mobilesubstrate (>= 0.9.5000) | ellekit, preferenceloader
 Filename: debs/HoBang_iOS_Rootful_Sileo.deb
-Size: 100586
-MD5sum: 7a895eeb02316fd3c9ad84da832e21dc
-SHA1: e4306fc9530d8cc52981cf5d70265f687a7c7258
-SHA256: e200601fcd4072de335a2acf309976553d42a9d8d15a01a1bebe82d6a93b9bb4
+Size: 101004
+MD5sum: 5e32db652b50cdc2bd80bef187a37cb1
+SHA1: fea396b2585b159707510dc9a6ffdcc443918c92
+SHA256: 3213cd004cd4cace5aa88fb4ff46d447c140abcdfc6655bfc8fc2efc46d43248
 Section: Tweaks
 Description: HoBang CarPlay Cockpit sieu nhe cho iOS Jailbreak (Sileo). Ho tro chay ung dung iPhone tren man hinh zin CarPlay, 6 kieu chia man hinh + Setup gan nhat, man hinh chao HoBang, GPS toc do, Ngủ sau tiet kiem pin va che do LITE cho may RAM 2GB.
 Tag: compatible_min::ios13.0, compatible_max::ios18.9
@@ -17,16 +17,16 @@ Name: HoBang
 Sileodepiction: https://bangholam.github.io/HoBang/depictions/com.hobang.carplay.json
 
 Package: com.hobang.carplay
-Version: 1.5.6
+Version: 1.5.7
 Architecture: iphoneos-arm64
 Maintainer: HoBang Developer
 Installed-Size: 708
 Depends: mobilesubstrate (>= 0.9.5000) | ellekit, preferenceloader
 Filename: debs/HoBang_iOS_Rootless_Sileo.deb
-Size: 101798
-MD5sum: 864628f29b0b6ae44b1b54caaa56be46
-SHA1: 942f81907180fa52ae5ee5667f180698dd9e8947
-SHA256: c37ebd24c50746078e5746245cf00e318cae926e608a0efa949d291d9c779461
+Size: 102332
+MD5sum: 99ab8085f3051438663ae0d70573dfd4
+SHA1: 5e6b3eef7b28c476dd1f053362d66ddbc588a21f
+SHA256: a85fe2890dc26e9ea797aed7e8db35d9684b10a780781e325100dee783e48d18
 Section: Tweaks
 Description: HoBang CarPlay Cockpit sieu nhe cho iOS Jailbreak (Sileo). Ho tro chay ung dung iPhone tren man hinh zin CarPlay, 6 kieu chia man hinh + Setup gan nhat, man hinh chao HoBang, GPS toc do, Ngủ sau tiet kiem pin va che do LITE cho may RAM 2GB.
 Tag: compatible_min::ios13.0, compatible_max::ios18.9

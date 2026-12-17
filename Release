@@ -1,37 +1,37 @@
 Architectures: iphoneos-arm iphoneos-arm64 iphoneos-arm64e
 Codename: ios
 Components: main
-Date: Thu, 17 Dec 2026 01:15:16 +0000
+Date: Thu, 17 Dec 2026 01:33:16 +0000
 Description: HoBang CarPlay Split-Screen Official Sileo Repo
 Label: HoBang CarPlay
 Origin: HoBang CarPlay
 Suite: stable
-Version: 1.5.6
+Version: 1.5.7
 MD5Sum:
- e5ce263da8fc5e22c851d39905326755             1713 Packages
- 036b317c3d2b9fc5fc2b4a4677277198              890 Packages.bz2
- cf119bb127b3842ee738a048155de9a3              720 Packages.gz
- 852ebae1adaf6cae72dcd1f820ca787e              784 Packages.xz
- d678810300e3ffd8ee69b1201ebd2879              717 Packages.zst
- 7ae4270611b13c0528a05121420223e8              263 Release
+ e4b6029e447fec68079e18a69c1edee3             1713 Packages
+ b46f787efdf19a15335033517a3ea79a              882 Packages.bz2
+ 28338b09cd928d197f9109261705948d              721 Packages.gz
+ 7dfebe32131bdd3057c8bb0183d8778d              784 Packages.xz
+ 6224f34800a26b0c3eabb73f31705204              717 Packages.zst
+ ceb8da4828e004902e88e73ded555d86              263 Release
 SHA1:
- cf6c8a22b4e982db7d936dc77e42fa895456a3cc             1713 Packages
- a3b8d6e1a292b1df4a8206a9e78091dea1a1555d              890 Packages.bz2
- 12aaee90e8377bfb866fdd22790becea9aa5f0e7              720 Packages.gz
- f4510f1b5ed33474208f6f11a575a340a6534708              784 Packages.xz
- 6c5dcdc9a8a282479c23aea40abaed8e5ce94559              717 Packages.zst
- a8bb01bac0b2e41e3bbf922f8d5e2dcf5d490c59              263 Release
+ 2b7a20cdcdb887bde7f0a4caea187ad11434fd7d             1713 Packages
+ f50f16a090e318d4809c72d6b417caa5f717e4e0              882 Packages.bz2
+ 7fc6d385679e275c69199ae0898c82bacac222c7              721 Packages.gz
+ edaaaae33804468afd9ab296abec822a346db269              784 Packages.xz
+ 766ddbc645c55a23ccda0e58bd4ca6397e8f1d7d              717 Packages.zst
+ 8f457af2627168c88b0e57aa1ea885eee8ca1213              263 Release
 SHA256:
- 554593e1a42bb0f36736d31def5208dadac242078fd55d00cec80f452b6344ef             1713 Packages
- a326aa6d7d5363ecda2bef42cb627f5a7226b04ad3d00697f306204edceb1aa3              890 Packages.bz2
- 1684115ba74bb462621e5a51d55d8be49a3ef5dc5456daf0f3be0941f8f64311              720 Packages.gz
- 01b27432e4ad95fa330ab4960e471933b988dda1577643724657256f22149a85              784 Packages.xz
- abba7ae22d984f181b01bbda0ee2f6f3512bc7aff56853253c9ef4b11999d58d              717 Packages.zst
- 4e073b223642a5111db0d1aace992a4d93c3a5f600a767bd9cc2309452416e1a              263 Release
+ 9a9ecbfe42acec4e4520cb0623863ed2e556970dee9751211d4cddac70d04283             1713 Packages
+ d0d83a7221a97f968fa27bfed3cf642a6cda32ba0504fe4e884f5932d26d6738              882 Packages.bz2
+ dec82bf5043c9cc0ff27706ae7f8f1cce37db6351d2983cdc631e0e540ea6838              721 Packages.gz
+ 930ec9957652bac12d33add5fcdac7bdba2e7630769ed699b77ba74d992c7f0b              784 Packages.xz
+ fc47f9fa5aec807c754139a738204892e98fd4de14dab454df6dabdcaa2c16cc              717 Packages.zst
+ 62e114ab2189b1237e5e47bfd4405d808e579351bade035b19e6d7c9071e94fc              263 Release
 SHA512:
- b48a4a20c552c39a13e3a92cf28ee774287bf19985b10a8d5c64127cee00f141b2938860fe6c7253c9658c2674b56c76d2d3a749201423ef89e9663a0302580d             1713 Packages
- 2577c02feec3374a626f70edc9e3bab7285d29e96d03f237db9f5a2daa828219cda1337f37315f7c7cc4f999a25455f37863ee7596245b1fecec742b17ed33fe              890 Packages.bz2
- 96f11572ddd625ca39d998fb7c48c093106c4e5aee1c7880bd00d531479037e78861b5e4d36c355d13730f7ec11259d43c408d286a0dc8cb255fa4559d332166              720 Packages.gz
- 3fdcea8f6d2024fd9a5fd62a477b29220be2a2baef0e7cb5e90972b8c3fe1deae65f772cd3ba6bb8167699015b25c0c858df60235bf066dc2cf2a65c53d966ad              784 Packages.xz
- 53038a68107373dea669c9b6817137fd5d5aa656d1ca920fa592d244f39a5f298bfe2299a19d3e8528f18026b8f0e36f5156e5cc6fc7c14afc8e82d2288c03aa              717 Packages.zst
- 2ed36f804f0f2ed71af30c8b2953840933261fc1ffc1d9c4fbce0c27db4326579e714afc91d68dc0eaf68df5807fcbb79c48ce5add07acef41305eb213e4fc7f              263 Release
+ be45361148454dce4e85e68bfa1197d40d89ee176f27e4ced46d279a13972b79694454f05d0b3ae33805b9acad1fc59cfd8cc55cd2d802eec4998fe7a220e405             1713 Packages
+ ec7a6099bc2f1c5df35676a92ecd0a20882d42d7cf958e5cd934484bc48f55876ba2a45bb088124ec86198572fb7c2dd5b01a02da4aeb6eb7513f1837f420a91              882 Packages.bz2
+ 3e0b28ceb5b70c1276fe5c70f727af64081bdfc7d28f36c6915d5dba91c88712c40403fa37afab462669d131664b248e22626ae1586c350c2ab4b1e6550e82b1              721 Packages.gz
+ 5c1a343884eeaf79dea3f22beccb72491562170bc7099a0ecbb860a857bb66432a0d7daa66d153ffe8f1e06136d781c91888c9a200c2b9abf6fd5e1c83589644              784 Packages.xz
+ a72e1d297fd7b3352117f31921cbf582313d5eae7ff880f5ec5942b3ac56e931c7befb8e1719cd14f7b68bc288509c5e0eceffe7c2549327b751d6cf1f2d0abc              717 Packages.zst
+ 6a6576126f55c27560d0f584f975700071dd3df59d7760ea59e90b898e63a6e0660b74bbac892efabd4b6dad86a8350cc7045e32958eb00941fb1ada215a47b0              263 Release

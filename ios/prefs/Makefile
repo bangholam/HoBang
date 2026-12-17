@@ -18,12 +18,6 @@ HoBangPrefs_FRAMEWORKS = UIKit Foundation CoreGraphics
 HoBangPrefs_PRIVATE_FRAMEWORKS = Preferences
 HoBangPrefs_INSTALL_PATH = /Library/PreferenceBundles
 HoBangPrefs_CFLAGS = -Os -fobjc-arc -I../include -Wno-deprecated-declarations
-ifeq ($(THEOS_PACKAGE_SCHEME),rootless)
-ifeq ($(THEOS_CURRENT_ARCH),arm64e)
-	HoBangPrefs_CFLAGS += -fptrauth-calls -fptrauth-intrinsics -fptrauth-objc-isa -fptrauth-objc-class-ro -fptrauth-objc-interface-sel
-	HoBangPrefs_OBJCFLAGS += -fptrauth-calls -fptrauth-intrinsics -fptrauth-objc-isa -fptrauth-objc-class-ro -fptrauth-objc-interface-sel
-endif
-endif
 
 include $(THEOS_MAKE_PATH)/bundle.mk
 

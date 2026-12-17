@@ -1,0 +1,428 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>items</key>
+	<array>
+		<!-- CHUNG -->
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>label</key>
+			<string>HoBang CarPlay v1.5</string>
+			<key>footerText</key>
+			<string>Buồng lái chia màn hình siêu nhẹ cho CarPlay trên màn hình zin ô tô. Tối ưu chạy mượt ngay cả trên iPhone 6s / SE / 7 / 8 (2GB RAM).</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.hobang.carplay.prefs</string>
+			<key>key</key>
+			<string>enabled</string>
+			<key>label</key>
+			<string>Bật HoBang trên CarPlay</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.hobang.carplay.prefs</string>
+			<key>key</key>
+			<string>autoLaunchOnCarPlay</string>
+			<key>label</key>
+			<string>Tự mở khi cắm cáp / CarPlay không dây</string>
+		</dict>
+
+		<!-- ỨNG DỤNG IPHONE LÊN CARPLAY -->
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>label</key>
+			<string>Ứng dụng iPhone trên CarPlay</string>
+			<key>footerText</key>
+			<string>Chọn bất kỳ ứng dụng nào đã cài trên iPhone (YouTube, Google Maps, Vietmap, Zalo, TikTok, Spotify...) để mở và chia màn hình trên màn hình zin của xe.</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSLinkCell</string>
+			<key>detail</key>
+			<string>HBAppSelectorController</string>
+			<key>isController</key>
+			<true/>
+			<key>label</key>
+			<string>Chọn ứng dụng hiển thị trên CarPlay</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<false/>
+			<key>defaults</key>
+			<string>com.hobang.carplay.prefs</string>
+			<key>key</key>
+			<string>allowAllAppsOnCarPlay</string>
+			<key>label</key>
+			<string>Mở khóa tất cả ứng dụng iPhone</string>
+		</dict>
+
+		<!-- CHIA MÀN HÌNH & GIAO DIỆN -->
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>label</key>
+			<string>Chia màn hình &amp; Giao diện</string>
+			<key>footerText</key>
+			<string>HoBang tự lưu 4 setup chia màn hình gần nhất để mở lại bằng 1 chạm trực tiếp trên màn hình xe.</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSLinkListCell</string>
+			<key>default</key>
+			<integer>1</integer>
+			<key>defaults</key>
+			<string>com.hobang.carplay.prefs</string>
+			<key>detail</key>
+			<string>PSListItemsController</string>
+			<key>key</key>
+			<string>layoutMode</string>
+			<key>label</key>
+			<string>Kiểu chia mặc định</string>
+			<key>validTitles</key>
+			<array>
+				<string>Toàn màn hình (1 ô)</string>
+				<string>Chia đôi ngang (kéo tự do)</string>
+				<string>Chia trên / dưới (2 ô)</string>
+				<string>1 Chính trái + 2 Phụ phải (3 ô)</string>
+				<string>1 Chính trên + 2 Phụ dưới (3 ô)</string>
+				<string>Chia 4 ô (2x2)</string>
+			</array>
+			<key>validValues</key>
+			<array>
+				<integer>0</integer>
+				<integer>1</integer>
+				<integer>2</integer>
+				<integer>3</integer>
+				<integer>4</integer>
+				<integer>5</integer>
+			</array>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSLinkListCell</string>
+			<key>default</key>
+			<integer>0</integer>
+			<key>defaults</key>
+			<string>com.hobang.carplay.prefs</string>
+			<key>detail</key>
+			<string>PSListItemsController</string>
+			<key>key</key>
+			<string>themeMode</string>
+			<key>label</key>
+			<string>Giao diện Sáng / Tối</string>
+			<key>validTitles</key>
+			<array>
+				<string>Tự động (06:00 Sáng / 18:00 Tối)</string>
+				<string>Luôn Tối (Ban đêm)</string>
+				<string>Luôn Sáng (Ban ngày)</string>
+			</array>
+			<key>validValues</key>
+			<array>
+				<integer>0</integer>
+				<integer>1</integer>
+				<integer>2</integer>
+			</array>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSLinkListCell</string>
+			<key>default</key>
+			<integer>0</integer>
+			<key>defaults</key>
+			<string>com.hobang.carplay.prefs</string>
+			<key>detail</key>
+			<string>PSListItemsController</string>
+			<key>key</key>
+			<string>dockPosition</string>
+			<key>label</key>
+			<string>Vị trí thanh Dock</string>
+			<key>validTitles</key>
+			<array>
+				<string>Cạnh trái (Khuyên dùng)</string>
+				<string>Cạnh dưới</string>
+				<string>Cạnh phải</string>
+			</array>
+			<key>validValues</key>
+			<array>
+				<integer>0</integer>
+				<integer>1</integer>
+				<integer>2</integer>
+			</array>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSLinkListCell</string>
+			<key>default</key>
+			<integer>1</integer>
+			<key>defaults</key>
+			<string>com.hobang.carplay.prefs</string>
+			<key>detail</key>
+			<string>PSListItemsController</string>
+			<key>key</key>
+			<string>uiScaleSize</string>
+			<key>label</key>
+			<string>Cỡ chữ &amp; nút bấm</string>
+			<key>validTitles</key>
+			<array>
+				<string>Gọn (màn 7 inch)</string>
+				<string>Tiêu chuẩn (8-9 inch)</string>
+				<string>Siêu to dễ bấm (10-12 inch)</string>
+			</array>
+			<key>validValues</key>
+			<array>
+				<integer>0</integer>
+				<integer>1</integer>
+				<integer>2</integer>
+			</array>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.hobang.carplay.prefs</string>
+			<key>key</key>
+			<string>showPaneHeaders</string>
+			<key>label</key>
+			<string>Hiện thanh tiêu đề ô (thu phóng &amp; đổi app)</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<false/>
+			<key>defaults</key>
+			<string>com.hobang.carplay.prefs</string>
+			<key>key</key>
+			<string>layoutLocked</string>
+			<key>label</key>
+			<string>Khóa bố cục (chống chạm nhầm khi lái)</string>
+		</dict>
+
+		<!-- HỖ TRỢ LÁI XE -->
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>label</key>
+			<string>Hỗ trợ lái xe thông minh</string>
+			<key>footerText</key>
+			<string>Vuốt cạnh trái màn hình để chỉnh độ sáng, vuốt cạnh phải để chỉnh âm lượng mà không cần nhìn màn hình.</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.hobang.carplay.prefs</string>
+			<key>key</key>
+			<string>showGPSSpeed</string>
+			<key>label</key>
+			<string>Hiển thị tốc độ GPS (km/h)</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.hobang.carplay.prefs</string>
+			<key>key</key>
+			<string>showMediaControls</string>
+			<key>label</key>
+			<string>Nút điều khiển nhạc trên Dock</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.hobang.carplay.prefs</string>
+			<key>key</key>
+			<string>showNowPlayingBar</string>
+			<key>label</key>
+			<string>Hiện tên bài hát đang phát</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.hobang.carplay.prefs</string>
+			<key>key</key>
+			<string>drivingGesturesEnabled</string>
+			<key>label</key>
+			<string>Vuốt mép trái/phải (Sáng &amp; Âm lượng)</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.hobang.carplay.prefs</string>
+			<key>key</key>
+			<string>autoParkingPinEnabled</string>
+			<key>label</key>
+			<string>Tự ghim vị trí đỗ xe khi tắt máy</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSButtonCell</string>
+			<key>action</key>
+			<string>openSavedParking</string>
+			<key>label</key>
+			<string>Tìm xe đã đỗ trên Bản đồ</string>
+		</dict>
+
+		<!-- TỐI ƯU MÁY YẾU & PIN -->
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>label</key>
+			<string>Hiệu năng &amp; Chống giật máy yếu</string>
+			<key>footerText</key>
+			<string>Chế độ Tiết kiệm RAM tự động bật trên máy ≤ 2GB RAM, tắt hiệu ứng nặng và bảo vệ máy không bị văng Safe Mode.</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSLinkListCell</string>
+			<key>default</key>
+			<integer>0</integer>
+			<key>defaults</key>
+			<string>com.hobang.carplay.prefs</string>
+			<key>detail</key>
+			<string>PSListItemsController</string>
+			<key>key</key>
+			<string>lowRAMMode</string>
+			<key>label</key>
+			<string>Chế độ Tiết kiệm RAM (LITE)</string>
+			<key>validTitles</key>
+			<array>
+				<string>Tự động (Bật nếu RAM ≤ 2GB)</string>
+				<string>Luôn bật (Siêu nhẹ)</string>
+				<string>Tắt (Máy mạnh 4GB+)</string>
+			</array>
+			<key>validValues</key>
+			<array>
+				<integer>0</integer>
+				<integer>1</integer>
+				<integer>2</integer>
+			</array>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSLinkListCell</string>
+			<key>default</key>
+			<integer>2</integer>
+			<key>defaults</key>
+			<string>com.hobang.carplay.prefs</string>
+			<key>detail</key>
+			<string>PSListItemsController</string>
+			<key>key</key>
+			<string>maxActivePanes</string>
+			<key>label</key>
+			<string>Số ô chạy đồng thời tối đa</string>
+			<key>validTitles</key>
+			<array>
+				<string>1 ô</string>
+				<string>2 ô (Khuyên dùng máy 2GB RAM)</string>
+				<string>3 ô</string>
+				<string>4 ô (Máy 3GB+ RAM)</string>
+			</array>
+			<key>validValues</key>
+			<array>
+				<integer>1</integer>
+				<integer>2</integer>
+				<integer>3</integer>
+				<integer>4</integer>
+			</array>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.hobang.carplay.prefs</string>
+			<key>key</key>
+			<string>deepSleepEnabled</string>
+			<key>label</key>
+			<string>Ngủ sâu khi rút cáp (Tiết kiệm pin)</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.hobang.carplay.prefs</string>
+			<key>key</key>
+			<string>antiFreezeWatchdog</string>
+			<key>label</key>
+			<string>Watchdog chống tràn RAM / Safe Mode</string>
+		</dict>
+
+		<!-- SAO LƯU & THAO TÁC NHANH -->
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>label</key>
+			<string>Sao lưu &amp; Áp dụng nhanh</string>
+			<key>footerText</key>
+			<string>Hầu hết cài đặt có hiệu lực ngay lập tức. Chỉ cần Respring sau khi lần đầu cài đặt hoặc thay đổi danh sách mở khóa app CarPlay.</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSButtonCell</string>
+			<key>action</key>
+			<string>toggleCarPlayOverlay</string>
+			<key>label</key>
+			<string>Bật / Ẩn HoBang trên CarPlay ngay</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSButtonCell</string>
+			<key>action</key>
+			<string>exportConfigJSON</string>
+			<key>label</key>
+			<string>Sao lưu cấu hình (Copy JSON)</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSButtonCell</string>
+			<key>action</key>
+			<string>importConfigJSON</string>
+			<key>label</key>
+			<string>Khôi phục cấu hình từ JSON</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSButtonCell</string>
+			<key>action</key>
+			<string>respringDevice</string>
+			<key>label</key>
+			<string>Respring (Khởi động lại SpringBoard)</string>
+		</dict>
+	</array>
+	<key>title</key>
+	<string>HoBang</string>
+</dict>
+</plist>

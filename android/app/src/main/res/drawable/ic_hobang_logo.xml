@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#0E1320"
+        android:pathData="M0,0h108v108h-108z" />
+    <!-- Outer dashboard frame -->
+    <path
+        android:fillColor="#2474F5"
+        android:pathData="M18,24 C18,19.58 21.58,16 26,16 L82,16 C86.42,16 90,19.58 90,24 L90,84 C90,88.42 86.42,92 82,92 L26,92 C21.58,92 18,88.42 18,84 Z" />
+    <!-- Left primary pane -->
+    <path
+        android:fillColor="#0E1320"
+        android:pathData="M24,24 L56,24 L56,84 L24,84 Z" />
+    <!-- Right top pane -->
+    <path
+        android:fillColor="#162138"
+        android:pathData="M62,24 L84,24 L84,51 L62,51 Z" />
+    <!-- Right bottom pane -->
+    <path
+        android:fillColor="#2ECC71"
+        android:pathData="M62,57 L84,57 L84,84 L62,84 Z" />
+    <!-- Minimalist H accent bar -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M31,38 L36,38 L36,51 L44,51 L44,38 L49,38 L49,70 L44,70 L44,56 L36,56 L36,70 L31,70 Z" />
+</vector>

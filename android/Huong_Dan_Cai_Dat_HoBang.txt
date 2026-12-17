@@ -1,0 +1,139 @@
+====================================================================
+      HƯỚNG DẪN CÀI ĐẶT & SỬ DỤNG ỨNG DỤNG HOBANG (ANDROID)
+   Tương thích tất cả máy Android 7.0 - Android 16 & Android Auto
+====================================================================
+
+1. YÊU CẦU THIẾT BỊ
+--------------------------------------------------------------------
+- Hệ điều hành: Android 7.0 trở lên (hỗ trợ đến Android 16).
+- Tương thích: Mọi điện thoại Android (Samsung, Xiaomi, Redmi, POCO,
+  Oppo, Realme, Vivo, Google Pixel, Motorola...), màn hình Android ô
+  tô và Android Box.
+- Cấu hình: Chạy mượt kể cả máy cấu hình yếu (RAM 1.5GB - 2GB).
+  Ứng dụng sẽ tự động bật chế độ LITE (Siêu nhẹ) trên máy RAM <= 2.5GB.
+
+====================================================================
+2. CÀI ĐẶT THÔNG THƯỜNG (Dùng trên điện thoại / Màn Android ô tô / Box)
+====================================================================
+Áp dụng nếu bạn cài trực tiếp lên màn hình Android ô tô, Android Box
+hoặc dùng trực tiếp trên màn hình điện thoại:
+
+Bước 1: Chép file "HoBang.apk" vào bộ nhớ máy (hoặc USB nếu dùng màn
+        Android ô tô).
+Bước 2: Mở ứng dụng Quản lý tệp (Files / My Files) -> chạm vào file
+        "HoBang.apk".
+Bước 3: Nếu máy hỏi quyền cài đặt từ nguồn không xác định:
+        -> Bấm "Cài đặt" -> gạt BẬT "Cho phép từ nguồn này" -> quay
+        lại và bấm "Cài đặt (Install)".
+
+* Lưu ý riêng theo hãng máy (nếu không bấm cài được):
+  - Samsung (One UI): Vào Cài đặt -> Bảo mật và quyền riêng tư ->
+    TẮT "Trình chặn tự động (Auto Blocker)" trước khi cài.
+  - Xiaomi / Redmi / POCO: Nếu bị chặn, tắt tạm "Quét ứng dụng" trong
+    CH Play -> Play Protect.
+  - Mọi máy Android: Nếu CH Play Protect hiện cảnh báo "Ứng dụng không
+    rõ nguồn gốc", bấm "Chi tiết khác" -> chọn "Vẫn cài đặt".
+
+====================================================================
+3. CÀI ĐẶT ĐỂ DÙNG TRÊN MÀN HÌNH ZIN Ô TÔ QUA ANDROID AUTO
+====================================================================
+Do chính sách của Google chặn các file .apk cài ngoài hiện lên màn
+hình Android Auto, bạn cần làm đúng 3 bước sau:
+
+--- BƯỚC 3.1: Bật "Nguồn không xác định" trong Android Auto ---
+1. Trên điện thoại vào: Cài đặt -> tìm "Android Auto" (thường nằm ở
+   mục "Thiết bị đã kết nối" hoặc "Ứng dụng -> Android Auto -> Cài
+   đặt bổ sung trong ứng dụng").
+2. Kéo xuống cuối cùng, chạm liên tiếp 7 đến 10 lần vào mục
+   "Phiên bản (Version)" -> bấm OK để mở Chế độ nhà phát triển.
+3. Bấm dấu 3 chấm (⋮) góc trên bên phải -> chọn "Cài đặt cho nhà phát
+   triển (Developer settings)".
+4. Kéo xuống và TÍCH CHỌN ô "Nguồn không xác định (Unknown sources)".
+
+--- BƯỚC 3.2: Cài file HoBang.apk đúng chuẩn cho Android Auto ---
+(Không bấm cài trực tiếp trong Quản lý tệp; hãy chọn 1 trong 2 cách):
+
+[CÁCH A - Cài bằng máy tính qua cáp USB (Nhanh nhất, tốt cho Android 10-13)]
+1. Bật "Gỡ lỗi USB (USB Debugging)" trên điện thoại:
+   - Vào Cài đặt -> Giới thiệu điện thoại -> chạm 7 lần vào "Số bản dựng"
+     (Samsung: Thông tin phần mềm -> Số hiệu bản tạo; Xiaomi: Phiên bản
+     MIUI/HyperOS).
+   - Quay lại Cài đặt -> Tùy chọn nhà phát triển -> BẬT "Gỡ lỗi USB".
+   - (Với máy Samsung: nhớ TẮT "Trình chặn tự động / Auto Blocker").
+2. Cắm điện thoại vào máy tính bằng cáp USB -> bấm "Cho phép" trên
+   màn hình điện thoại.
+3. Mở thư mục "HoBang" trên Desktop -> bấm đúp chạy file:
+   "Cai_Dat_HoBang_Len_Android_Auto.bat"
+   (Chờ báo [THANH CONG] là xong).
+
+[CÁCH B - Cài trực tiếp trên điện thoại bằng Shizuku + KingInstaller]
+(Khuyên dùng cho Android 14, 15, 16 hoặc khi Cách A chưa hiện icon)
+1. Tải ứng dụng "Shizuku" trên CH Play và tải "KingInstaller" từ
+   GitHub (fcaronte/KingInstaller) về điện thoại.
+2. Vào Cài đặt -> Tùy chọn nhà phát triển -> BẬT "Gỡ lỗi không dây
+   (Wireless Debugging)".
+3. Mở Shizuku -> bấm "Ghép nối (Pairing)" -> nhập mã ghép nối từ
+   thông báo hệ thống -> quay lại Shizuku bấm "Khởi chạy (Start)".
+4. Chép file "HoBang.apk" vào điện thoại.
+5. Mở KingInstaller -> cấp quyền kết nối với Shizuku -> chọn file
+   "HoBang.apk" -> bấm cài đặt theo chế độ Shizuku.
+6. Khởi động lại điện thoại (Reboot) sau khi cài xong.
+
+--- BƯỚC 3.3: Mở lần đầu & Cắm lên xe ---
+1. Mở HoBang trên điện thoại 1 lần trước khi lên xe.
+2. Cấp quyền Vị trí (GPS) để hiện tốc độ km/h & tự lưu vị trí đỗ xe.
+3. Bấm icon Bánh răng (⚙) -> "Chọn ứng dụng Android cho HoBang" để
+   chọn các ứng dụng muốn dùng (Google Maps, Vietmap, YouTube, Zing
+   MP3, Spotify, Zalo...).
+4. Cắm cáp USB kết nối Android Auto với màn hình zin của xe -> mở
+   biểu tượng HoBang trên màn hình xe và sử dụng!
+
+====================================================================
+4. CẤP CÁC QUYỀN NÂNG CAO (XỬ LÝ LỖI CÔNG TẮC BỊ MỜ XÁM)
+====================================================================
+Trên Android 13 / 14 / 15 / 16, khi bật quyền "Hiển thị trên ứng dụng
+khác" (cho nút nổi HB) hoặc "Truy cập thông báo" (để hiện tên bài hát
+đang phát), hệ thống có thể làm mờ công tắc và báo "Cài đặt bị hạn chế":
+
+Cách mở khóa trong 10 giây:
+1. Vào Cài đặt điện thoại -> Ứng dụng -> chọn "HoBang".
+2. Bấm vào dấu 3 chấm (⋮) ở góc trên bên phải màn hình.
+3. Chọn "Cho phép cài đặt bị hạn chế (Allow restricted settings)".
+4. Xác nhận vân tay / mã PIN -> quay lại HoBang và bật quyền bình thường.
+
+====================================================================
+5. HƯỚNG DẪN SỬ DỤNG NHANH CÁC TÍNH NĂNG TRÊN XE
+====================================================================
+- CHIA MÀN HÌNH (6 kiểu + Setup gần nhất):
+  Bấm nút Chia ô (màu xanh dương trên Dock) để chọn 6 kiểu chia hoặc
+  khôi phục 1 chạm "Setup chia màn hình gần nhất" (tự lưu 4 setup gần
+  nhất gồm cả bố cục, tỷ lệ % và các app đã chọn).
+- KÉO CHỈNH TỶ LỆ & PHÓNG TO:
+  Kéo thanh chia giữa 2 ô để chỉnh kích thước tự do. Chạm đúp (2 lần)
+  vào thanh tiêu đề bất kỳ ô nào để phóng to toàn màn hình / thu nhỏ.
+- CỬ CHỈ KHÔNG CẦN NHÌN KHI LÁI:
+  * Vuốt lên/xuống ở MÉP TRÁI màn hình  -> Tăng / Giảm Độ sáng.
+  * Vuốt lên/xuống ở MÉP PHẢI màn hình  -> Tăng / Giảm Âm lượng.
+  * Vuốt 2 ngón sang TRÁI / PHẢI        -> Chuyển bài nhạc.
+- TIỆN ÍCH LÁI XE:
+  * Nút Micro: Gọi Trợ lý giọng nói 1 chạm.
+  * Nút Mặt trăng: Bật/tắt Không làm phiền (DND) tránh thông báo rác.
+  * Nút Ổ khóa: Khóa bố cục chống chạm nhầm khi đi đường xóc.
+  * Chạm vào Đồng hồ / Tốc độ: Xem thời gian lái & Tìm xe đã đỗ (GPS).
+  * Nhấn giữ nút nổi "HB": Mở thanh chuyển bài nhạc mini trên mọi app.
+
+====================================================================
+6. MẸO TỐI ƯU ĐA NHIỆM & KHẮC PHỤC SỰ CỐ THƯỜNG GẶP
+====================================================================
+1. Muốn chạy 2-4 ứng dụng thật cùng lúc trên màn hình Android / ĐT:
+   Vào Cài đặt trong HoBang -> "Mở Tùy chọn nhà phát triển" -> bật:
+   - "Bật cửa sổ dạng tự do (Enable freeform windows)"
+   - "Buộc các hoạt động có thể thay đổi kích thước"
+   Sau đó khởi động lại máy.
+2. Nếu cảm ứng bị khựng trên máy Samsung khi chiếu lên xe:
+   Vào Tùy chọn nhà phát triển -> BẬT "Tắt lớp phủ phần cứng
+   (Disable HW overlays)".
+3. Nếu máy cấu hình yếu (RAM 1.5GB - 2GB) chạy hơi nặng:
+   Vào Cài đặt trong HoBang -> "Chế độ tiết kiệm RAM" -> chọn
+   "Luôn bật (Máy yếu)" và giới hạn tối đa 2 ô.
+====================================================================

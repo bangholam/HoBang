@@ -1,0 +1,105 @@
+=====================================================================
+   HƯỚNG DẪN XUẤT FILE .DEB & CÀI ĐẶT HOBANG CHO IPHONE JAILBREAK
+   (CÀI QUA SILEO - DÙNG CARPLAY TRÊN MÀN HÌNH ZIN Ô TÔ)
+=====================================================================
+
+HoBang phiên bản iOS (v1.5.0) hỗ trợ đầy đủ cả 2 chuẩn Jailbreak:
+  1. ROOTLESS (iphoneos-arm64): iOS 15 - 18 (Dopamine, palera1n rootless)
+  2. ROOTFUL  (iphoneos-arm)  : iOS 13 - 14 (checkra1n, unc0ver, Taurine, Odyssey)
+
+Yêu cầu cấu hình tối thiểu:
+  - iPhone 6s / SE (2016) / 7 / 8 (2GB RAM) trở lên đã Jailbreak.
+  - Đã cài trình quản lý gói Sileo (và ElleKit / Substitute / Substrate theo bản JB).
+
+---------------------------------------------------------------------
+PHẦN 1: XUẤT FILE .DEB TỪ MÃ NGUỒN (KHÔNG CẦN MÁY MAC!)
+---------------------------------------------------------------------
+Do file .deb của iOS cần bộ biên dịch Apple Theos (macOS/Linux), thư mục
+HoBang-iOS trên Desktop đã tích hợp sẵn GitHub Actions tự động biên dịch
+MIỄN PHÍ cho bạn chỉ trong ~2 phút:
+
+Bước 1: Đăng nhập https://github.com -> bấm dấu (+) góc phải -> New repository
+        (đặt tên ví dụ: HoBang-iOS, chọn Public hoặc Private đều được).
+
+Bước 2: Tải toàn bộ thư mục "HoBang-iOS" trên Desktop lên repository đó
+        (chú ý giữ nguyên thư mục ẩn ".github/workflows/build.yml").
+
+Bước 3: Vào tab "Actions" trên GitHub -> chọn workflow
+        "Build HoBang iOS (.deb for Sileo)" -> bấm "Run workflow".
+
+Bước 4: Chờ khoảng 2 phút cho hiện dấu tích xanh -> bấm vào lượt chạy đó
+        -> kéo xuống mục "Artifacts" -> tải file "HoBang-iOS-Sileo-Debs.zip".
+
+Bước 5: Giải nén file zip sẽ nhận được 2 file .deb sẵn sàng cài qua Sileo:
+  - HoBang_iOS_v1.5.0_Rootless_Sileo.deb  (dùng cho iOS 15 - 18: Dopamine / palera1n)
+  - HoBang_iOS_v1.5.0_Rootful_Sileo.deb   (dùng cho iOS 13 - 14: checkra1n / unc0ver / Taurine)
+
+(Nếu bạn có sẵn máy Mac hoặc WSL Linux đã cài Theos, chỉ cần mở Terminal
+trong thư mục HoBang-iOS và chạy:  bash scripts/build_all.sh )
+
+---------------------------------------------------------------------
+PHẦN 2: CÀI ĐẶT FILE .DEB LÊN IPHONE QUA SILEO
+---------------------------------------------------------------------
+Chọn đúng 1 trong 2 file .deb phù hợp với bản Jailbreak trên iPhone của bạn:
+  * Máy iOS 15 - 18 (Dopamine / palera1n rootless) -> chọn file ...Rootless_Sileo.deb
+  * Máy iOS 13 - 14 (checkra1n / unc0ver / Taurine) -> chọn file ...Rootful_Sileo.deb
+
+CÁCH A - Cài trực tiếp file .deb bằng Sileo (NHANH NHẤT):
+  1. Chuyển file .deb vào iPhone (qua Zalo, AirDrop, iCloud Drive, 3uTools hoặc USB).
+  2. Mở ứng dụng "Tệp" (Files) hoặc "Filza" trên iPhone -> chạm vào file .deb.
+  3. Bấm nút Chia sẻ (Share) -> chọn "Mở trong Sileo" (Open in Sileo).
+  4. Trong Sileo bấm nút "Nhận" (Get) -> bấm thanh "Hàng đợi" (Queue) ở dưới
+     -> bấm "Xác nhận" (Confirm).
+  5. Chờ cài xong -> bấm "Khởi động lại SpringBoard" (Restart SpringBoard).
+
+CÁCH B - Thêm nguồn Repo Sileo cá nhân (cài & cập nhật trực tiếp từ Sileo):
+  1. File zip tải từ GitHub Actions ở Phần 1 có sẵn thư mục "sileo-repo"
+     (đã tạo sẵn Packages, Packages.bz2, Release và depiction.json).
+  2. Bật GitHub Pages cho thư mục đó để có đường link (vd: https://<ten-ban>.github.io/HoBang-iOS/).
+  3. Mở Sileo -> tab "Nguồn" (Sources) -> bấm dấu (+) -> dán link vào.
+  4. Tìm "HoBang" trong Sileo -> bấm Nhận -> Cài đặt -> Respring.
+
+---------------------------------------------------------------------
+PHẦN 3: THIẾT LẬP ỨNG DỤNG & KẾT NỐI CARPLAY TRÊN MÀN HÌNH ZIN XE
+---------------------------------------------------------------------
+1. Trên iPhone, mở "Cài đặt" (Settings) -> kéo xuống chọn "HoBang".
+2. Bật công tắc "Bật HoBang trên CarPlay" và "Tự mở khi cắm cáp / CarPlay không dây".
+3. Vào mục "Chọn ứng dụng hiển thị trên CarPlay":
+   - Gạt bật những ứng dụng bạn muốn dùng trên màn hình ô tô
+     (Google Maps, Vietmap Live, YouTube, Spotify, Zing MP3, Zalo, TikTok...).
+   - Hoặc bật "Mở khóa tất cả ứng dụng iPhone".
+4. Chọn kiểu chia màn hình mặc định, Giao diện Sáng/Tối tự động, Vị trí thanh Dock.
+   (Nếu máy 2GB RAM như iPhone 6s/SE/7/8, để nguyên "Chế độ Tiết kiệm RAM: Tự động").
+5. Bấm "Respring" ở cuối trang Cài đặt (chỉ cần làm 1 lần sau khi đổi danh sách app).
+6. Cắm cáp iPhone vào cổng USB CarPlay của ô tô (hoặc kết nối CarPlay không dây):
+   - Màn hình zin xe sẽ hiện chữ "HoBang" khởi động rồi vào thẳng giao diện chia màn hình.
+
+---------------------------------------------------------------------
+PHẦN 4: MẸO SỬ DỤNG NHANH TRÊN MÀN HÌNH Ô TÔ
+---------------------------------------------------------------------
+- Đổi kiểu chia màn hình / gọi lại setup cũ:
+  Bấm nút Chia màn hình trên thanh Dock -> chọn 1 trong 6 kiểu chia chuẩn,
+  hoặc bấm 1 chạm vào mục "Setup chia màn hình gần nhất" (tự lưu 4 setup gần nhất).
+- Thay đổi tỷ lệ 2 ô: Chạm giữ và kéo thanh vách ngăn ở giữa sang trái/phải.
+- Phóng to toàn màn hình 1 ứng dụng: Chạm đúp (2 lần) vào thanh tiêu đề của ô đó.
+- Thu phóng nội dung từng ô (100% / 90% / 75%): Bấm nút % trên thanh tiêu đề ô.
+- Chỉnh độ sáng / âm lượng không cần nhìn màn hình:
+  Vuốt lên/xuống ở mép trái màn hình để chỉnh Độ sáng,
+  Vuốt lên/xuống ở mép phải màn hình để chỉnh Âm lượng.
+- Khóa bố cục: Bấm biểu tượng Ổ khóa trên Dock để chống chạm nhầm khi đi đường xóc.
+- Tìm xe đã đỗ: Khi tắt máy/rút cáp, HoBang tự ghim tọa độ GPS. Mở Cài đặt ->
+  HoBang -> "Tìm xe đã đỗ trên Bản đồ" để chỉ đường quay lại xe.
+
+---------------------------------------------------------------------
+XỬ LÝ NHANH KHI GẶP LỖI
+---------------------------------------------------------------------
+- Cài qua Sileo báo "Incompatible architecture":
+  Bạn đang chọn nhầm file Rootless / Rootful. Hãy chọn đúng bản:
+  iOS 15-18 = Rootless (arm64), iOS 13-14 = Rootful (arm).
+- Cắm lên xe chưa thấy giao diện HoBang:
+  Kiểm tra đã bật "Bật HoBang trên CarPlay" chưa -> thử bấm nút
+  "Bật / Ẩn HoBang trên CarPlay ngay" trong Cài đặt -> HoBang, hoặc Respring lại.
+- Mở YouTube/Maps trên máy yếu bị giật:
+  Vào Cài đặt -> HoBang -> đặt "Chế độ Tiết kiệm RAM (LITE)" = Luôn bật
+  và "Số ô chạy đồng thời tối đa" = 2 ô.
+=====================================================================

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">HoBang</string>
+    <string name="splash_subtitle">Car Dashboard • Đa nhiệm siêu nhẹ</string>
+    <string name="select_apps_title">Chọn ứng dụng cho HoBang</string>
+    <string name="settings_title">Cài đặt HoBang</string>
+</resources>

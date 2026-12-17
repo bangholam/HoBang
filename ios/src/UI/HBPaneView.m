@@ -1,0 +1,207 @@
+#import "HBPaneView.h"
+
+static const CGFloat kHBHeaderHeight = 30.0;
+
+@interface HBPaneView ()
+@property (nonatomic, assign, readwrite) NSInteger paneIndex;
+@property (nonatomic, strong, readwrite) UIView *sceneContainerView;
+@property (nonatomic, strong) UIView *headerView;
+@property (nonatomic, strong) UIView *activeDot;
+@property (nonatomic, strong) UILabel *titleLabel;
+@property (nonatomic, strong) UIButton *scaleButton;
+@property (nonatomic, strong) UIButton *pickAppButton;
+@property (nonatomic, strong) UIButton *expandButton;
+@property (nonatomic, strong) UIButton *closeButton;
+@property (nonatomic, strong) UIButton *emptyAddButton;
+@property (nonatomic, strong) UIActivityIndicatorView *spinner;
+@end
+
+@implementation HBPaneView
+
+- (instancetype)initWithPaneIndex:(NSInteger)paneIndex {
+    self = [super initWithFrame:CGRectZero];
+    if (self) {
+        _paneIndex = paneIndex;
+        _headerVisible = YES;
+
+        self.clipsToBounds = YES;
+        self.layer.cornerRadius = 15.0;
+        self.layer.borderWidth = 1.0;
+
+        _headerView = [[UIView alloc] initWithFrame:CGRectZero];
+        UITapGestureRecognizer *dblTap = [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(onExpandTapped)];
+        dblTap.numberOfTapsRequired = 2;
+        [_headerView addGestureRecognizer:dblTap];
+        [self addSubview:_headerView];
+
+        _activeDot = [[UIView alloc] initWithFrame:CGRectZero];
+        _activeDot.layer.cornerRadius = 3.0;
+        [_headerView addSubview:_activeDot];
+
+        _titleLabel = [[UILabel alloc] initWithFrame:CGRectZero];
+        _titleLabel.font = [UIFont systemFontOfSize:12.0 weight:UIFontWeightSemibold];
+        _titleLabel.text = [NSString stringWithFormat:@"Ô %ld", (long)(paneIndex + 1)];
+        [_headerView addSubview:_titleLabel];
+
+        _scaleButton = [UIButton buttonWithType:UIButtonTypeCustom];
+        [_scaleButton setTitle:@"100%" forState:UIControlStateNormal];
+        _scaleButton.titleLabel.font = [UIFont boldSystemFontOfSize:10.0];
+        _scaleButton.layer.cornerRadius = 10.0;
+        [_scaleButton addTarget:self action:@selector(onScaleTapped) forControlEvents:UIControlEventTouchUpInside];
+        [_headerView addSubview:_scaleButton];
+
+        _pickAppButton = [self makeCircleSymbolButton:@"square.grid.2x2"];
+        [_pickAppButton addTarget:self action:@selector(onPickAppTapped) forControlEvents:UIControlEventTouchUpInside];
+        [_headerView addSubview:_pickAppButton];
+
+        _expandButton = [self makeCircleSymbolButton:@"arrow.up.left.and.arrow.down.right"];
+        [_expandButton addTarget:self action:@selector(onExpandTapped) forControlEvents:UIControlEventTouchUpInside];
+        [_headerView addSubview:_expandButton];
+
+        _closeButton = [self makeCircleSymbolButton:@"xmark"];
+        _closeButton.hidden = YES;
+        [_closeButton addTarget:self action:@selector(onCloseTapped) forControlEvents:UIControlEventTouchUpInside];
+        [_headerView addSubview:_closeButton];
+
+        _sceneContainerView = [[UIView alloc] initWithFrame:CGRectZero];
+        _sceneContainerView.backgroundColor = [UIColor blackColor];
+        _sceneContainerView.clipsToBounds = YES;
+        [self addSubview:_sceneContainerView];
+
+        _emptyAddButton = [UIButton buttonWithType:UIButtonTypeSystem];
+        [_emptyAddButton setTitle:@"+  Thêm ứng dụng" forState:UIControlStateNormal];
+        _emptyAddButton.titleLabel.font = [UIFont systemFontOfSize:13.0 weight:UIFontWeightSemibold];
+        _emptyAddButton.layer.cornerRadius = 14.0;
+        _emptyAddButton.layer.borderWidth = 1.2;
+        [_emptyAddButton addTarget:self action:@selector(onPickAppTapped) forControlEvents:UIControlEventTouchUpInside];
+        [self addSubview:_emptyAddButton];
+
+        _spinner = [[UIActivityIndicatorView alloc] initWithActivityIndicatorStyle:UIActivityIndicatorViewStyleMedium];
+        _spinner.color = [UIColor whiteColor];
+        _spinner.hidesWhenStopped = YES;
+        [self addSubview:_spinner];
+    }
+    return self;
+}
+
+- (UIButton *)makeCircleSymbolButton:(NSString *)symbolName {
+    UIButton *btn = [UIButton buttonWithType:UIButtonTypeSystem];
+    UIImageSymbolConfiguration *cfg = [UIImageSymbolConfiguration configurationWithPointSize:10.5 weight:UIImageSymbolWeightBold];
+    [btn setImage:[UIImage systemImageNamed:symbolName withConfiguration:cfg] forState:UIControlStateNormal];
+    btn.layer.cornerRadius = 11.0;
+    return btn;
+}
+
+- (void)applyPalette:(HBThemePalette *)palette {
+    self.backgroundColor = palette.surface;
+    self.layer.borderColor = (_paneIndex == 0 ? palette.accent : palette.border).CGColor;
+
+    _headerView.backgroundColor = palette.surfaceAlt;
+    _activeDot.backgroundColor = (_paneIndex == 0) ? palette.accent : palette.textSecondary;
+    _titleLabel.textColor = palette.textPrimary;
+
+    _scaleButton.backgroundColor = palette.pillBg;
+    [_scaleButton setTitleColor:palette.textSecondary forState:UIControlStateNormal];
+
+    _pickAppButton.backgroundColor = palette.pillBg;
+    _pickAppButton.tintColor = palette.textPrimary;
+    _expandButton.backgroundColor = palette.pillBg;
+    _expandButton.tintColor = palette.textPrimary;
+    _closeButton.backgroundColor = palette.pillBg;
+    _closeButton.tintColor = palette.danger;
+
+    _emptyAddButton.backgroundColor = palette.surfaceAlt;
+    _emptyAddButton.layer.borderColor = palette.border.CGColor;
+    [_emptyAddButton setTitleColor:palette.textPrimary forState:UIControlStateNormal];
+}
+
+- (void)setHeaderVisible:(BOOL)headerVisible {
+    _headerVisible = headerVisible;
+    _headerView.hidden = !headerVisible;
+    [self setNeedsLayout];
+}
+
+- (void)setLocked:(BOOL)locked {
+    _locked = locked;
+    _scaleButton.hidden = locked;
+    _pickAppButton.hidden = locked;
+    _closeButton.hidden = locked || (_currentBundleID.length == 0);
+    [self setNeedsLayout];
+}
+
+- (void)setScalePercent:(NSInteger)percent {
+    [_scaleButton setTitle:[NSString stringWithFormat:@"%ld%%", (long)percent] forState:UIControlStateNormal];
+}
+
+- (void)setAssignedBundleID:(nullable NSString *)bundleID displayName:(nullable NSString *)displayName {
+    _currentBundleID = [bundleID copy];
+    BOOL hasApp = (bundleID.length > 0);
+    _emptyAddButton.hidden = hasApp;
+    _closeButton.hidden = _locked || !hasApp;
+
+    if (hasApp) {
+        _titleLabel.text = displayName.length > 0 ? displayName : bundleID;
+    } else {
+        _titleLabel.text = [NSString stringWithFormat:@"Ô %ld", (long)(_paneIndex + 1)];
+        for (UIView *sub in _sceneContainerView.subviews) [sub removeFromSuperview];
+    }
+    [self setNeedsLayout];
+}
+
+- (void)setLoading:(BOOL)loading {
+    if (loading) [_spinner startAnimating]; else [_spinner stopAnimating];
+}
+
+- (CGRect)sceneHostingFrame {
+    CGFloat top = _headerVisible ? kHBHeaderHeight : 0.0;
+    return CGRectMake(0, top, MAX(1.0, self.bounds.size.width), MAX(1.0, self.bounds.size.height - top));
+}
+
+- (void)layoutSubviews {
+    [super layoutSubviews];
+    CGFloat w = self.bounds.size.width;
+
+    if (_headerVisible) {
+        _headerView.frame = CGRectMake(0, 0, w, kHBHeaderHeight);
+        CGFloat btnSize = 22.0;
+        CGFloat btnY = (kHBHeaderHeight - btnSize) * 0.5;
+        CGFloat rightX = w - 8.0;
+
+        if (!_closeButton.hidden) {
+            _closeButton.frame = CGRectMake(rightX - btnSize, btnY, btnSize, btnSize);
+            rightX -= (btnSize + 5.0);
+        }
+        _expandButton.frame = CGRectMake(rightX - btnSize, btnY, btnSize, btnSize);
+        rightX -= (btnSize + 5.0);
+
+        if (!_pickAppButton.hidden) {
+            _pickAppButton.frame = CGRectMake(rightX - btnSize, btnY, btnSize, btnSize);
+            rightX -= (btnSize + 5.0);
+        }
+        if (!_scaleButton.hidden) {
+            _scaleButton.frame = CGRectMake(rightX - 36.0, btnY + 1.0, 36.0, 20.0);
+            rightX -= 42.0;
+        }
+
+        _activeDot.frame = CGRectMake(10.0, (kHBHeaderHeight - 6.0) * 0.5, 6.0, 6.0);
+        _titleLabel.frame = CGRectMake(22.0, 0, MAX(20.0, rightX - 24.0), kHBHeaderHeight);
+    }
+
+    _sceneContainerView.frame = [self sceneHostingFrame];
+
+    CGFloat addW = MIN(180.0, MAX(110.0, _sceneContainerView.bounds.size.width - 28.0));
+    _emptyAddButton.frame = CGRectMake(
+        CGRectGetMidX(_sceneContainerView.frame) - addW * 0.5,
+        CGRectGetMidY(_sceneContainerView.frame) - 24.0,
+        addW,
+        48.0
+    );
+    _spinner.center = CGPointMake(CGRectGetMidX(_sceneContainerView.frame), CGRectGetMidY(_sceneContainerView.frame));
+}
+
+- (void)onPickAppTapped { if (!_locked) [self.delegate paneViewDidRequestAppPicker:self]; }
+- (void)onCloseTapped { if (!_locked) [self.delegate paneViewDidRequestCloseApp:self]; }
+- (void)onExpandTapped { [self.delegate paneViewDidRequestFullscreenToggle:self]; }
+- (void)onScaleTapped { if (!_locked) [self.delegate paneViewDidRequestCycleScale:self]; }
+
+@end

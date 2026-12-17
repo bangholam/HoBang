@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.HoBang" parent="Theme.AppCompat.NoActionBar">
+        <item name="android:windowBackground">@color/hb_bg</item>
+        <item name="android:statusBarColor">@color/hb_bg</item>
+        <item name="android:navigationBarColor">@color/hb_bg</item>
+        <item name="colorPrimary">@color/hb_accent</item>
+        <item name="colorPrimaryDark">@color/hb_bg</item>
+        <item name="colorAccent">@color/hb_accent</item>
+    </style>
+
+    <style name="Theme.HoBang.Splash" parent="Theme.HoBang">
+        <item name="android:windowFullscreen">true</item>
+        <item name="android:windowBackground">@color/hb_bg</item>
+    </style>
+</resources>

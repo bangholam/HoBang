@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="hb_bg">#0A0B0F</color>
+    <color name="hb_surface">#14161D</color>
+    <color name="hb_surface_alt">#1D202A</color>
+    <color name="hb_border">#2E3342</color>
+    <color name="hb_accent">#2474F5</color>
+    <color name="hb_accent_green">#2ECC71</color>
+    <color name="hb_danger">#C0392B</color>
+    <color name="hb_text_primary">#F4F6FA</color>
+    <color name="hb_text_secondary">#9AA2B5</color>
+</resources>

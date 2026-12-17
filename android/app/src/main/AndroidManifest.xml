@@ -1,0 +1,129 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- Kiểm tra và tải bản cập nhật tự động (OTA) từ GitHub -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
+    <!-- Quyền Android Auto: hiển thị trên màn hình zin ô tô & vẽ Surface -->
+    <uses-permission android:name="androidx.car.app.NAVIGATION_TEMPLATES" />
+    <uses-permission android:name="androidx.car.app.ACCESS_SURFACE" />
+
+    <!-- Quét danh sách ứng dụng đã cài trên máy Android -->
+    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES"
+        tools:ignore="QueryAllPackagesPermission" />
+
+    <!-- Nút nổi "HB" quay nhanh & điều khiển nhạc mini -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+
+    <!-- Tốc độ GPS (km/h) & Lưu vị trí đỗ xe (Auto Parking Pin) -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+
+    <!-- Tự khởi chạy HoBang khi bật khóa điện / kết nối Bluetooth xe -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+
+    <!-- Rung nhẹ phản hồi khi bấm nút -->
+    <uses-permission android:name="android.permission.VIBRATE" />
+
+    <!-- Bật/tắt chế độ Không làm phiền (DND) 1 chạm khi lái xe -->
+    <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
+
+    <application
+        android:allowBackup="true"
+        android:icon="@drawable/ic_hobang_logo"
+        android:roundIcon="@drawable/ic_hobang_logo"
+        android:label="@string/app_name"
+        android:largeHeap="false"
+        android:hardwareAccelerated="true"
+        android:resizeableActivity="true"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.HoBang">
+
+        <!-- Khai báo Android Auto để hiện icon HoBang trên màn hình zin của xe -->
+        <meta-data
+            android:name="com.google.android.gms.car.application"
+            android:resource="@xml/automotive_app_desc" />
+
+        <meta-data
+            android:name="androidx.car.app.minCarApiLevel"
+            android:value="1" />
+
+        <!-- Dịch vụ Android Auto (CarAppService + SurfaceCallback) -->
+        <service
+            android:name=".car.HoBangCarAppService"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:icon="@drawable/ic_hobang_logo">
+            <intent-filter>
+                <action android:name="androidx.car.app.CarAppService" />
+                <category android:name="androidx.car.app.category.NAVIGATION" />
+            </intent-filter>
+        </service>
+
+        <!-- Màn hình chào hiển thị tên ứng dụng "HoBang" trước rồi mới vào -->
+        <activity
+            android:name=".ui.SplashActivity"
+            android:exported="true"
+            android:noHistory="true"
+            android:theme="@style/Theme.HoBang.Splash">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- Màn hình chính chia ô đa nhiệm (Car Home Launcher) -->
+        <activity
+            android:name=".ui.DashboardActivity"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:resizeableActivity="true"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"
+            android:theme="@style/Theme.HoBang">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.HOME" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+
+        <activity
+            android:name=".ui.AppSelectorActivity"
+            android:exported="false"
+            android:theme="@style/Theme.HoBang" />
+
+        <activity
+            android:name=".ui.SettingsActivity"
+            android:exported="false"
+            android:theme="@style/Theme.HoBang" />
+
+        <service
+            android:name=".service.FloatingDockService"
+            android:exported="false" />
+
+        <service
+            android:name=".service.NowPlayingListenerService"
+            android:exported="true"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+
+        <receiver
+            android:name=".receiver.PowerConnectionReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.ACTION_POWER_CONNECTED" />
+                <action android:name="android.intent.action.ACTION_POWER_DISCONNECTED" />
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.bluetooth.device.action.ACL_CONNECTED" />
+            </intent-filter>
+        </receiver>
+
+    </application>
+
+</manifest>

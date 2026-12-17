@@ -1,0 +1,2 @@
+-keep class com.hobang.cardash.** { *; }
+-keep class androidx.car.app.** { *; }

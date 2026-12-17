@@ -1,0 +1,197 @@
+package com.hobang.cardash.service
+
+import android.app.Service
+import android.content.Intent
+import android.graphics.Color
+import android.graphics.PixelFormat
+import android.graphics.PorterDuff
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.os.Build
+import android.os.Handler
+import android.os.IBinder
+import android.os.Looper
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.MotionEvent
+import android.view.View
+import android.view.WindowManager
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.TextView
+import com.hobang.cardash.R
+import com.hobang.cardash.core.MediaControllerHelper
+import com.hobang.cardash.ui.DashboardActivity
+import kotlin.math.abs
+
+/**
+ * Nút nổi "HB" siêu nhẹ hiển thị trên mọi ứng dụng:
+ * - Chạm 1 lần: Quay lại HoBang ngay lập tức.
+ * - Nhấn giữ (500ms): Mở thanh điều khiển nhạc mini (⏮ ⏯ ⏭) ngay tại chỗ không cần rời Bản đồ/YouTube!
+ */
+class FloatingDockService : Service() {
+
+    private var windowManager: WindowManager? = null
+    private var containerView: LinearLayout? = null
+    private var miniMediaBar: LinearLayout? = null
+    private val handler = Handler(Looper.getMainLooper())
+    private var menuExpanded = false
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        val wm = getSystemService(WINDOW_SERVICE) as? WindowManager ?: return
+        windowManager = wm
+
+        val density = resources.displayMetrics.density
+        fun dp(v: Int): Int = (v * density).toInt()
+
+        val typeFlag = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+        } else {
+            @Suppress("DEPRECATION")
+            WindowManager.LayoutParams.TYPE_PHONE
+        }
+
+        val params = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            typeFlag,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+            x = dp(16)
+            y = dp(120)
+        }
+
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+
+        val pill = TextView(this).apply {
+            text = "HB"
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(Color.parseColor("#EB2563EB"))
+                setStroke(dp(2), Color.parseColor("#99FFFFFF"))
+            }
+            layoutParams = LinearLayout.LayoutParams(dp(46), dp(46))
+        }
+
+        // Thanh điều khiển nhạc mini hiện ra khi nhấn giữ nút HB
+        val mediaBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            visibility = View.GONE
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#EB0F141F"))
+                cornerRadius = dp(22).toFloat()
+                setStroke(dp(1), Color.parseColor("#334155"))
+            }
+            setPadding(dp(8), dp(4), dp(8), dp(4))
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                dp(42)
+            ).apply { marginStart = dp(6) }
+        }
+
+        fun makeMiniIcon(resId: Int, onClick: () -> Unit): ImageView {
+            return ImageView(this).apply {
+                setImageResource(resId)
+                setColorFilter(Color.WHITE, PorterDuff.Mode.SRC_IN)
+                setPadding(dp(7), dp(7), dp(7), dp(7))
+                layoutParams = LinearLayout.LayoutParams(dp(34), dp(34))
+                setOnClickListener { onClick() }
+            }
+        }
+
+        mediaBar.addView(makeMiniIcon(R.drawable.ic_hb_prev) { MediaControllerHelper.previous(this) })
+        mediaBar.addView(makeMiniIcon(R.drawable.ic_hb_play) { MediaControllerHelper.playPause(this) })
+        mediaBar.addView(makeMiniIcon(R.drawable.ic_hb_next) { MediaControllerHelper.next(this) })
+        mediaBar.addView(makeMiniIcon(R.drawable.ic_hb_close) {
+            menuExpanded = false
+            mediaBar.visibility = View.GONE
+        })
+
+        container.addView(pill)
+        container.addView(mediaBar)
+        miniMediaBar = mediaBar
+
+        var initialX = 0
+        var initialY = 0
+        var downX = 0f
+        var downY = 0f
+        var moved = false
+        var longPressed = false
+
+        val longPressRunnable = Runnable {
+            if (!moved) {
+                longPressed = true
+                menuExpanded = !menuExpanded
+                mediaBar.visibility = if (menuExpanded) View.VISIBLE else View.GONE
+            }
+        }
+
+        pill.setOnTouchListener { _, event ->
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    initialX = params.x
+                    initialY = params.y
+                    downX = event.rawX
+                    downY = event.rawY
+                    moved = false
+                    longPressed = false
+                    handler.postDelayed(longPressRunnable, 480L)
+                    true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val dx = event.rawX - downX
+                    val dy = event.rawY - downY
+                    if (abs(dx) > 10f || abs(dy) > 10f) {
+                        moved = true
+                        handler.removeCallbacks(longPressRunnable)
+                        params.x = initialX + dx.toInt()
+                        params.y = initialY + dy.toInt()
+                        wm.updateViewLayout(container, params)
+                    }
+                    true
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    handler.removeCallbacks(longPressRunnable)
+                    if (!moved && !longPressed) {
+                        val intent = Intent(this, DashboardActivity::class.java).apply {
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
+                        }
+                        startActivity(intent)
+                    }
+                    true
+                }
+                else -> false
+            }
+        }
+
+        try {
+            wm.addView(container, params)
+            containerView = container
+        } catch (_: Exception) {
+            stopSelf()
+        }
+    }
+
+    override fun onDestroy() {
+        handler.removeCallbacksAndMessages(null)
+        try {
+            containerView?.let { windowManager?.removeView(it) }
+        } catch (_: Exception) {
+        }
+        containerView = null
+        super.onDestroy()
+    }
+}

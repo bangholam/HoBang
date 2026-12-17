@@ -1,0 +1,93 @@
+name: Build HoBang Android (.apk + Auto-Update)
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'android/**'
+      - 'pages/**'
+      - '.github/workflows/build-android.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: hobang-publish
+  cancel-in-progress: false
+
+jobs:
+  build-android:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout HoBang
+        uses: actions/checkout@v4
+
+      - name: Setup JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.7
+
+      - name: Compute auto-increment version
+        run: |
+          VER_CODE=$((150 + GITHUB_RUN_NUMBER))
+          VER_NAME="1.5.${GITHUB_RUN_NUMBER}"
+          echo "HOBANG_VERSION_CODE=${VER_CODE}" >> $GITHUB_ENV
+          echo "HOBANG_VERSION_NAME=${VER_NAME}" >> $GITHUB_ENV
+          echo "Building Android HoBang v${VER_NAME} (code ${VER_CODE})"
+
+      - name: Build HoBang Release APK
+        working-directory: android
+        run: |
+          gradle assembleRelease
+          cp app/build/outputs/apk/release/app-release.apk ../HoBang.apk
+          ls -lh ../HoBang.apk
+
+      - name: Publish HoBang.apk to GitHub Release (latest)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release view latest >/dev/null 2>&1 || gh release create latest --title "HoBang — Bản mới nhất (Android & iOS)" --notes "Tự động biên dịch liên tục từ mã nguồn GitHub."
+          gh release upload latest HoBang.apk --clobber
+          gh release edit latest --notes "Cập nhật tự động từ GitHub Actions.\n- Android mới nhất: v${HOBANG_VERSION_NAME} (build ${HOBANG_VERSION_CODE})\n- Kho Sileo iOS: https://bangholam.github.io/HoBang/"
+
+      - name: Publish OTA version.json & Download Portal to gh-pages
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          git config --global user.name "HoBang Bot"
+          git config --global user.email "actions@github.com"
+          rm -rf /tmp/ghp && mkdir -p /tmp/ghp
+          if ! git clone --depth 1 --branch gh-pages "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" /tmp/ghp 2>/dev/null; then
+            cd /tmp/ghp && git init && git checkout -b gh-pages
+            git remote add origin "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          fi
+          cd "${GITHUB_WORKSPACE}"
+          cp pages/index.html /tmp/ghp/index.html
+          touch /tmp/ghp/.nojekyll
+          NOW_UTC=$(date -u +"%Y-%m-%d %H:%M UTC")
+          COMMIT_MSG=$(git log -1 --pretty=%s | tr '"' "'" | tr '\n' ' ')
+          cat > /tmp/ghp/version.json <<EOF
+          {
+            "versionCode": ${HOBANG_VERSION_CODE},
+            "versionName": "${HOBANG_VERSION_NAME}",
+            "apkUrl": "https://github.com/${GITHUB_REPOSITORY}/releases/latest/download/HoBang.apk",
+            "notes": "${COMMIT_MSG}",
+            "updatedAt": "${NOW_UTC}"
+          }
+          EOF
+          cd /tmp/ghp
+          git add -A
+          git diff --cached --quiet || (git commit -m "Update Android OTA v${HOBANG_VERSION_NAME}" && git push -u origin gh-pages)
+
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: HoBang-Android-APK
+          path: HoBang.apk

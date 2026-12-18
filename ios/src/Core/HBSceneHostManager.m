@@ -166,9 +166,163 @@ static void HBUnblankDisplayServicesIfAvailable(void) {
     return nil;
 }
 
-- (void)triggerSpringBoardBackgroundLaunch:(NSString *)bundleID {
+- (BOOL)triggerSilentFrontBoardSceneTransaction:(NSString *)bundleID targetFrame:(CGRect)virtualFrame {
     @try {
-        // Cách 1 (Chuẩn CarPlayEnable trên SpringBoard iOS 13-16): tạo SBApplicationSceneUpdateTransaction
+        Class txCls = objc_getClass("FBApplicationUpdateScenesTransaction");
+        Class paramsCls = objc_getClass("FBSMutableSceneParameters");
+        Class specCls = objc_getClass("UIApplicationSceneSpecification");
+        Class transCtxCls = objc_getClass("UIApplicationSceneTransitionContext");
+        Class rbsIdCls = objc_getClass("RBSProcessIdentity");
+        Class execCtxCls = objc_getClass("FBMutableProcessExecutionContext") ?: objc_getClass("FBSMutableProcessExecutionContext");
+        if (!txCls || !paramsCls || !specCls) return NO;
+
+        // 1. Lấy đúng sceneID chính của app (để mọi app single-window render trực tiếp trên scene này)
+        NSString *sceneID = [NSString stringWithFormat:@"sceneID:%@-default", bundleID];
+        @try {
+            Class coordCls = objc_getClass("SBSceneManagerCoordinator");
+            Class appCtrlCls = objc_getClass("SBApplicationController");
+            if (coordCls && appCtrlCls) {
+                id appCtrl = ((id (*)(id, SEL))objc_msgSend)(appCtrlCls, NSSelectorFromString(@"sharedInstance"));
+                id sbApp = [appCtrl respondsToSelector:NSSelectorFromString(@"applicationWithBundleIdentifier:")]
+                    ? ((id (*)(id, SEL, id))objc_msgSend)(appCtrl, NSSelectorFromString(@"applicationWithBundleIdentifier:"), bundleID) : nil;
+                id dsm = [coordCls respondsToSelector:NSSelectorFromString(@"mainDisplaySceneManager")]
+                    ? ((id (*)(id, SEL))objc_msgSend)(coordCls, NSSelectorFromString(@"mainDisplaySceneManager")) : nil;
+                SEL idSel = NSSelectorFromString(@"_sceneIdentityForApplication:createPrimaryIfRequired:");
+                if (sbApp && dsm && [dsm respondsToSelector:idSel]) {
+                    id ident = ((id (*)(id, SEL, id, BOOL))objc_msgSend)(dsm, idSel, sbApp, YES);
+                    if (ident && [ident respondsToSelector:@selector(identifier)]) {
+                        NSString *s = ((id (*)(id, SEL))objc_msgSend)(ident, @selector(identifier));
+                        if ([s isKindOfClass:[NSString class]] && s.length > 0) sceneID = s;
+                    }
+                }
+            }
+        } @catch (NSException *e) {}
+
+        // 2. Tạo FBSMutableSceneParameters (khởi tạo scene ngầm thuần FrontBoard -> KHÔNG bật lên màn hình iPhone!)
+        id spec = [specCls respondsToSelector:NSSelectorFromString(@"specification")]
+            ? ((id (*)(id, SEL))objc_msgSend)(specCls, NSSelectorFromString(@"specification"))
+            : [[specCls alloc] init];
+        id params = ((id (*)(id, SEL, id))objc_msgSend)(paramsCls, NSSelectorFromString(@"parametersForSpecification:"), spec);
+        if (!params) return NO;
+
+        FBSDisplayConfiguration *mainCfg = [self mainDisplayConfig];
+        CGRect norm = CGRectMake(0, 0, MAX(360.0, floor(virtualFrame.size.width)), MAX(360.0, floor(virtualFrame.size.height)));
+        if ([params respondsToSelector:NSSelectorFromString(@"updateSettingsWithBlock:")]) {
+            ((void (*)(id, SEL, void (^)(id)))objc_msgSend)(params, NSSelectorFromString(@"updateSettingsWithBlock:"), ^(FBSMutableSceneSettings *settings) {
+                if (!settings) return;
+                if ([settings respondsToSelector:@selector(setFrame:)]) settings.frame = norm;
+                if ([settings respondsToSelector:@selector(setInterfaceOrientation:)]) settings.interfaceOrientation = UIInterfaceOrientationPortrait;
+                if ([settings respondsToSelector:@selector(setForeground:)]) settings.foreground = YES;
+                if ([settings respondsToSelector:@selector(setBackgrounded:)]) settings.backgrounded = NO;
+                if ([settings respondsToSelector:@selector(setLevel:)]) settings.level = 1.0;
+                if (mainCfg && [settings respondsToSelector:@selector(setDisplayConfiguration:)]) {
+                    settings.displayConfiguration = mainCfg;
+                }
+                Class appSettingsCls = objc_getClass("UIMutableApplicationSceneSettings");
+                if (appSettingsCls && [settings isKindOfClass:appSettingsCls]) {
+                    UIMutableApplicationSceneSettings *appS = (UIMutableApplicationSceneSettings *)settings;
+                    if ([appS respondsToSelector:@selector(setSafeAreaInsetsPortrait:)]) appS.safeAreaInsetsPortrait = UIEdgeInsetsZero;
+                    if ([appS respondsToSelector:@selector(setSafeAreaInsetsLandscapeLeft:)]) appS.safeAreaInsetsLandscapeLeft = UIEdgeInsetsZero;
+                    if ([appS respondsToSelector:@selector(setSafeAreaInsetsLandscapeRight:)]) appS.safeAreaInsetsLandscapeRight = UIEdgeInsetsZero;
+                    if ([appS respondsToSelector:@selector(setStatusBarDisabled:)]) appS.statusBarDisabled = YES;
+                    if ([appS respondsToSelector:@selector(setDeactivationReasons:)]) appS.deactivationReasons = 0;
+                    if ([appS respondsToSelector:@selector(setIdleModeEnabled:)]) appS.idleModeEnabled = NO;
+                }
+            });
+        }
+        if ([params respondsToSelector:NSSelectorFromString(@"updateClientSettingsWithBlock:")]) {
+            ((void (*)(id, SEL, void (^)(id)))objc_msgSend)(params, NSSelectorFromString(@"updateClientSettingsWithBlock:"), ^(id cs) {
+                if (cs && [cs respondsToSelector:NSSelectorFromString(@"setInterfaceOrientation:")]) {
+                    ((void (*)(id, SEL, UIInterfaceOrientation))objc_msgSend)(cs, NSSelectorFromString(@"setInterfaceOrientation:"), UIInterfaceOrientationPortrait);
+                }
+            });
+        }
+
+        // 3. Execution context provider: khởi chạy tiến trình ngầm ở FrontBoard, KHÔNG đụng SBMainWorkspace trên iPhone
+        id (^ctxProvider)(void) = ^id {
+            if (!execCtxCls) return nil;
+            id ctx = [[execCtxCls alloc] init];
+            if (rbsIdCls && [rbsIdCls respondsToSelector:NSSelectorFromString(@"identityForEmbeddedApplicationIdentifier:")] &&
+                [ctx respondsToSelector:NSSelectorFromString(@"setIdentity:")]) {
+                id rbsId = ((id (*)(id, SEL, id))objc_msgSend)(rbsIdCls, NSSelectorFromString(@"identityForEmbeddedApplicationIdentifier:"), bundleID);
+                if (rbsId) ((void (*)(id, SEL, id))objc_msgSend)(ctx, NSSelectorFromString(@"setIdentity:"), rbsId);
+            }
+            if ([ctx respondsToSelector:NSSelectorFromString(@"setLaunchIntent:")]) {
+                ((void (*)(id, SEL, NSInteger))objc_msgSend)(ctx, NSSelectorFromString(@"setLaunchIntent:"), 4);
+            }
+            if ([ctx respondsToSelector:NSSelectorFromString(@"setWaitForDebugger:")]) {
+                ((void (*)(id, SEL, BOOL))objc_msgSend)(ctx, NSSelectorFromString(@"setWaitForDebugger:"), NO);
+            }
+            return ctx;
+        };
+
+        id tx = nil;
+        SEL initPidSel = NSSelectorFromString(@"initWithProcessIdentity:executionContextProvider:");
+        SEL initBidSel = NSSelectorFromString(@"initWithApplicationBundleID:executionContextProvider:");
+        if (rbsIdCls && [txCls instancesRespondToSelector:initPidSel] &&
+            [rbsIdCls respondsToSelector:NSSelectorFromString(@"identityForEmbeddedApplicationIdentifier:")]) {
+            id rbsId = ((id (*)(id, SEL, id))objc_msgSend)(rbsIdCls, NSSelectorFromString(@"identityForEmbeddedApplicationIdentifier:"), bundleID);
+            if (rbsId) {
+                tx = ((id (*)(id, SEL, id, id))objc_msgSend)([txCls alloc], initPidSel, rbsId, ctxProvider);
+            }
+        }
+        if (!tx && [txCls instancesRespondToSelector:initBidSel]) {
+            tx = ((id (*)(id, SEL, id, id))objc_msgSend)([txCls alloc], initBidSel, bundleID, ctxProvider);
+        }
+        if (!tx) return NO;
+
+        id transCtx = transCtxCls ? [[transCtxCls alloc] init] : nil;
+        SEL updSel = NSSelectorFromString(@"updateSceneWithIdentifier:parameters:transitionContext:");
+        if ([tx respondsToSelector:updSel]) {
+            ((void (*)(id, SEL, id, id, id))objc_msgSend)(tx, updSel, sceneID, params, transCtx);
+        }
+        if ([tx respondsToSelector:NSSelectorFromString(@"setWaitsForSceneCommits:")]) {
+            ((void (*)(id, SEL, BOOL))objc_msgSend)(tx, NSSelectorFromString(@"setWaitsForSceneCommits:"), YES);
+        }
+
+        self.retainedTransactions[bundleID] = tx;
+        __weak typeof(self) weakSelf = self;
+        if ([tx respondsToSelector:NSSelectorFromString(@"setCompletionBlock:")]) {
+            ((void (*)(id, SEL, id))objc_msgSend)(tx, NSSelectorFromString(@"setCompletionBlock:"), ^(BOOL didComplete) {
+                dispatch_async(dispatch_get_main_queue(), ^{
+                    [weakSelf.retainedTransactions removeObjectForKey:bundleID];
+                });
+            });
+        }
+        ((void (*)(id, SEL))objc_msgSend)(tx, NSSelectorFromString(@"begin"));
+        return YES;
+    } @catch (NSException *e) {
+        NSLog(@"[HoBang] FBApplicationUpdateScenesTransaction error: %@", e);
+    }
+    return NO;
+}
+
+- (void)triggerSilentSuspendedProcessSpawn:(NSString *)bundleID {
+    @try {
+        Class sysClass = objc_getClass("FBSSystemService");
+        if (sysClass && [sysClass respondsToSelector:@selector(sharedService)]) {
+            FBSSystemService *svc = [sysClass sharedService];
+            if ([svc respondsToSelector:@selector(openApplication:options:withResult:)]) {
+                // LUÔN truyền __ActivateSuspended=@YES để iPhone KHÔNG nhảy mở app lên màn hình điện thoại!
+                [svc openApplication:bundleID
+                             options:@{ @"__ActivateSuspended": @YES, @"__UnlockDevice": @NO }
+                          withResult:nil];
+            }
+        }
+    } @catch (NSException *e) {}
+}
+
+- (void)triggerSpringBoardBackgroundLaunch:(NSString *)bundleID targetFrame:(CGRect)targetFrame scale:(CGFloat)scale {
+    CGFloat effScale = [self effectiveScaleForContainerSize:targetFrame.size userScale:scale];
+    CGRect vf = CGRectMake(0, 0, MAX(360.0, floor(targetFrame.size.width / effScale)), MAX(360.0, floor(targetFrame.size.height / effScale)));
+
+    // Cách 1 (Chuẩn iOS 13-18 Zetsu/CarBridge): FBApplicationUpdateScenesTransaction chạy ngầm hoàn toàn -> iPhone KHÔNG mở app!
+    if ([self triggerSilentFrontBoardSceneTransaction:bundleID targetFrame:vf]) {
+        return;
+    }
+
+    // Cách 2 (Silent fallback): SBAppViewController scene transaction ngầm
+    @try {
         Class appCtrlCls = objc_getClass("SBApplicationController");
         Class coordCls = objc_getClass("SBSceneManagerCoordinator");
         Class reqCls = objc_getClass("SBApplicationSceneHandleRequest");
@@ -221,53 +375,8 @@ static void HBUnblankDisplayServicesIfAvailable(void) {
         NSLog(@"[HoBang] SBAppViewController launch tx error: %@", e);
     }
 
-    // Cách 2: FBApplicationProcessLaunchTransaction (nếu tồn tại)
-    @try {
-        Class launchTxCls = objc_getClass("FBApplicationProcessLaunchTransaction");
-        SEL initBidSel = NSSelectorFromString(@"initWithApplicationBundleID:");
-        if (launchTxCls && [launchTxCls instancesRespondToSelector:initBidSel]) {
-            id tx = ((id (*)(id, SEL, id))objc_msgSend)([launchTxCls alloc], initBidSel, bundleID);
-            if (tx && [tx respondsToSelector:NSSelectorFromString(@"begin")]) {
-                self.retainedTransactions[bundleID] = tx;
-                __weak typeof(self) weakSelf = self;
-                if ([tx respondsToSelector:NSSelectorFromString(@"setCompletionBlock:")]) {
-                    ((void (*)(id, SEL, id))objc_msgSend)(tx, NSSelectorFromString(@"setCompletionBlock:"), ^(BOOL didComplete) {
-                        dispatch_async(dispatch_get_main_queue(), ^{
-                            [weakSelf.retainedTransactions removeObjectForKey:bundleID];
-                        });
-                    });
-                }
-                ((void (*)(id, SEL))objc_msgSend)(tx, NSSelectorFromString(@"begin"));
-                return;
-            }
-        }
-    } @catch (NSException *e) {}
-
-    // Cách 3 (Fallback phổ quát): mở qua FBSSystemService KHÔNG truyền __ActivateSuspended=YES (để app tạo UI scene thật!)
-    @try {
-        Class sysClass = objc_getClass("FBSSystemService");
-        if (sysClass && [sysClass respondsToSelector:@selector(sharedService)]) {
-            FBSSystemService *svc = [sysClass sharedService];
-            if ([svc respondsToSelector:@selector(openApplication:options:withResult:)]) {
-                [svc openApplication:bundleID options:@{ @"__UnlockDevice": @NO } withResult:^(NSError *error) {
-                    if (error) {
-                        NSLog(@"[HoBang] FBSSystemService open %@ err: %@", bundleID, error);
-                    }
-                }];
-                return;
-            }
-        }
-    } @catch (NSException *e) {}
-
-    @try {
-        Class lsClass = objc_getClass("LSApplicationWorkspace");
-        if (lsClass && [lsClass respondsToSelector:@selector(defaultWorkspace)]) {
-            LSApplicationWorkspace *ws = [lsClass defaultWorkspace];
-            if ([ws respondsToSelector:@selector(openApplicationWithBundleID:)]) {
-                [ws openApplicationWithBundleID:bundleID];
-            }
-        }
-    } @catch (NSException *e) {}
+    // Cách 3 (Luôn chạy ngầm tuyệt đối): kích tiến trình ở chế độ suspended, KHÔNG bao giờ bật lên màn hình iPhone!
+    [self triggerSilentSuspendedProcessSpawn:bundleID];
 }
 
 - (void)pollForScene:(NSString *)bundleID
@@ -289,19 +398,17 @@ static void HBUnblankDisplayServicesIfAvailable(void) {
         return;
     }
 
-    // Nếu sau ~0.75s vẫn chưa thấy scene (cách 1 chưa tạo xong), kích thêm FBSSystemService fallback
+    // Nếu sau ~1.0s vẫn chưa thấy scene -> kích tiến trình ngầm (__ActivateSuspended=@YES) + tạo lại FrontBoard scene (KHÔNG bật app lên màn hình iPhone!)
     BOOL sentNow = fallbackSent;
     if (!fallbackSent && remaining == 10) {
         sentNow = YES;
-        @try {
-            Class sysClass = objc_getClass("FBSSystemService");
-            if (sysClass && [sysClass respondsToSelector:@selector(sharedService)]) {
-                FBSSystemService *svc = [sysClass sharedService];
-                if ([svc respondsToSelector:@selector(openApplication:options:withResult:)]) {
-                    [svc openApplication:bundleID options:@{} withResult:nil];
-                }
-            }
-        } @catch (NSException *e) {}
+        [self triggerSilentSuspendedProcessSpawn:bundleID];
+        __weak typeof(self) weakSelf2 = self;
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.20 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            CGFloat eff = [weakSelf2 effectiveScaleForContainerSize:targetFrame.size userScale:scale];
+            CGRect vf = CGRectMake(0, 0, MAX(360.0, floor(targetFrame.size.width / eff)), MAX(360.0, floor(targetFrame.size.height / eff)));
+            [weakSelf2 triggerSilentFrontBoardSceneTransaction:bundleID targetFrame:vf];
+        });
     }
 
     __weak typeof(self) weakSelf = self;
@@ -490,9 +597,9 @@ static void HBUnblankDisplayServicesIfAvailable(void) {
         return;
     }
 
-    [self triggerSpringBoardBackgroundLaunch:bundleID];
+    [self triggerSpringBoardBackgroundLaunch:bundleID targetFrame:targetFrame scale:clampedScale];
     [self pollForScene:bundleID
-              attempts:14
+              attempts:16
                 inView:containerView
                  frame:targetFrame
                  scale:clampedScale

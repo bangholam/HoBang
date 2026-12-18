@@ -1,5 +1,6 @@
 #import "HBPreferences.h"
 #import "HBLayoutEngine.h"
+#import "HBDefaultWallpaperData.h"
 #import <CoreFoundation/CoreFoundation.h>
 #import <ImageIO/ImageIO.h>
 
@@ -56,6 +57,7 @@ static void HBPreferencesDarwinCallback(CFNotificationCenterRef center,
 @interface HBPreferences ()
 @property (nonatomic, assign, readwrite) NSUInteger deviceRAMMB;
 @property (nonatomic, strong, nullable) UIImage *cachedWallpaperImage;
+@property (nonatomic, strong, nullable) UIImage *cachedDefaultWallpaperImage;
 @property (nonatomic, strong, nullable) NSDate *cachedWallpaperModDate;
 @property (nonatomic, assign) NSInteger cachedWallpaperMaxPx;
 @end
@@ -227,8 +229,21 @@ static void HBPreferencesDarwinCallback(CFNotificationCenterRef center,
 
 - (void)clearWallpaperCache {
     self.cachedWallpaperImage = nil;
+    self.cachedDefaultWallpaperImage = nil;
     self.cachedWallpaperModDate = nil;
     self.cachedWallpaperMaxPx = 0;
+}
+
+- (BOOL)hasActiveCustomWallpaper {
+    return (self.wallpaperEnabled && [[NSFileManager defaultManager] fileExistsAtPath:kHBWallpaperFilePath]);
+}
+
+- (nullable UIImage *)loadBuiltInDefaultWallpaper {
+    if (self.cachedDefaultWallpaperImage) return self.cachedDefaultWallpaperImage;
+    NSData *data = [NSData dataWithBytesNoCopy:(void *)kHBDefaultWallpaperJPGBytes length:kHBDefaultWallpaperJPGSize freeWhenDone:NO];
+    UIImage *img = [UIImage imageWithData:data];
+    self.cachedDefaultWallpaperImage = img;
+    return img;
 }
 
 - (nullable UIImage *)loadCustomWallpaperImage {
@@ -236,14 +251,13 @@ static void HBPreferencesDarwinCallback(CFNotificationCenterRef center,
 }
 
 - (nullable UIImage *)loadCustomWallpaperImageForTargetSize:(CGSize)targetSize {
-    if (!self.wallpaperEnabled) {
-        [self clearWallpaperCache];
-        return nil;
-    }
     NSFileManager *fm = [NSFileManager defaultManager];
-    if (![fm fileExistsAtPath:kHBWallpaperFilePath]) {
-        [self clearWallpaperCache];
-        return nil;
+    if (!self.wallpaperEnabled || ![fm fileExistsAtPath:kHBWallpaperFilePath]) {
+        self.cachedWallpaperImage = nil;
+        self.cachedWallpaperModDate = nil;
+        self.cachedWallpaperMaxPx = 0;
+        // Nếu người dùng chưa cài ảnh nền cá nhân -> tự động dùng ảnh nền mặc định tích hợp sẵn!
+        return [self loadBuiltInDefaultWallpaper];
     }
 
     // Giới hạn kích thước giải mã đúng màn hình xe (ImageIO Downsampling -> tiết kiệm 30-50MB RAM)

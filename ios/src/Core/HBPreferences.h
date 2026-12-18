@@ -65,6 +65,7 @@ extern NSNotificationName const HBPreferencesDidChangeNotification;
 
 @property (nonatomic, readonly) BOOL isLowRAMOptimizationActive;
 @property (nonatomic, readonly) BOOL effectiveReduceMotion;
+@property (nonatomic, readonly) BOOL hasActiveCustomWallpaper;
 @property (nonatomic, readonly) NSInteger effectiveMaxActivePanes;
 @property (nonatomic, readonly) NSUInteger deviceRAMMB;
 @property (nonatomic, readonly) BOOL isLightThemeActiveNow;

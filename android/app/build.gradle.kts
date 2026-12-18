@@ -3,8 +3,8 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
-val ciVersionCode = System.getenv("HOBANG_VERSION_CODE")?.toIntOrNull() ?: 150
-val ciVersionName = System.getenv("HOBANG_VERSION_NAME") ?: "1.5.0"
+val ciVersionCode = System.getenv("HOBANG_VERSION_CODE")?.toIntOrNull() ?: 1626
+val ciVersionName = System.getenv("HOBANG_VERSION_NAME") ?: "1.6.26"
 
 android {
     namespace = "com.hobang.cardash"

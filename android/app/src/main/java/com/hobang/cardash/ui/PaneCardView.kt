@@ -37,6 +37,7 @@ class PaneCardView(
         private set
 
     private var locked = false
+    private var headerVisible = true
     private var scalePercent = 100
     private var lastHeaderTapMs = 0L
     private var currentPalette = ThemePalette.forMode(false)
@@ -53,6 +54,7 @@ class PaneCardView(
     private val clearBtn: ImageView
 
     private val bodyContainer: FrameLayout
+    private val floatingCloseBtn: ImageView
     private val emptyBox: LinearLayout
     private val emptyPlusCircle: FrameLayout
     private val emptyPlusIcon: ImageView
@@ -225,8 +227,24 @@ class PaneCardView(
         appContentBox.addView(appNameView)
         appContentBox.addView(appHintView)
 
+        // Nút ✕ nổi góc phải trên ô khi người dùng tắt thanh tiêu đề ô
+        floatingCloseBtn = ImageView(context).apply {
+            setImageResource(R.drawable.ic_hb_close)
+            scaleType = ImageView.ScaleType.CENTER_INSIDE
+            setPadding(dp(7), dp(7), dp(7), dp(7))
+            visibility = View.GONE
+            layoutParams = FrameLayout.LayoutParams(dp(28), dp(28), Gravity.TOP or Gravity.END).apply {
+                topMargin = dp(8)
+                marginEnd = dp(8)
+            }
+            setOnClickListener {
+                if (!locked) listener?.onClearAppRequested(paneIndex)
+            }
+        }
+
         bodyContainer.addView(emptyBox)
         bodyContainer.addView(appContentBox)
+        bodyContainer.addView(floatingCloseBtn)
         addView(bodyContainer)
 
         applyPalette(currentPalette)
@@ -254,14 +272,24 @@ class PaneCardView(
     fun applyPalette(palette: ThemePalette) {
         currentPalette = palette
         val borderCol = if (paneIndex == 0) palette.accent else palette.border
-        val borderWidth = if (paneIndex == 0) dp(1) else dp(1)
+        val borderWidth = dp(1)
+        val surfaceTranslucent = if (palette.isLight) {
+            Color.argb(188, Color.red(palette.surface), Color.green(palette.surface), Color.blue(palette.surface))
+        } else {
+            Color.argb(122, Color.red(palette.surface), Color.green(palette.surface), Color.blue(palette.surface))
+        }
+        val headerTranslucent = if (palette.isLight) {
+            Color.argb(205, Color.red(palette.surfaceAlt), Color.green(palette.surfaceAlt), Color.blue(palette.surfaceAlt))
+        } else {
+            Color.argb(156, Color.red(palette.surfaceAlt), Color.green(palette.surfaceAlt), Color.blue(palette.surfaceAlt))
+        }
         background = GradientDrawable().apply {
-            setColor(palette.surface)
+            setColor(surfaceTranslucent)
             cornerRadius = dp(16).toFloat()
             setStroke(borderWidth, borderCol)
         }
 
-        headerBar.setBackgroundColor(palette.surfaceAlt)
+        headerBar.setBackgroundColor(headerTranslucent)
         activeDot.background = makeCircleBg(if (paneIndex == 0) palette.accent else palette.textSecondary)
         headerTitle.setTextColor(palette.textPrimary)
 
@@ -279,6 +307,13 @@ class PaneCardView(
         clearBtn.background = makeCircleBg(circleBg)
         clearBtn.setColorFilter(palette.danger, PorterDuff.Mode.SRC_IN)
 
+        floatingCloseBtn.background = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(if (palette.isLight) Color.argb(215, 255, 255, 255) else Color.argb(195, 14, 18, 28))
+            setStroke(dp(1), Color.argb(140, 239, 68, 68))
+        }
+        floatingCloseBtn.setColorFilter(Color.parseColor("#FF6B6B"), PorterDuff.Mode.SRC_IN)
+
         emptyPlusCircle.background = makeCircleBg(palette.pillBg)
         emptyPlusIcon.setColorFilter(palette.accent, PorterDuff.Mode.SRC_IN)
         emptyLabel.setTextColor(palette.textSecondary)
@@ -287,8 +322,16 @@ class PaneCardView(
         appHintView.setTextColor(palette.textSecondary)
     }
 
+    private fun updateFloatingCloseVisibility() {
+        val showFloatingClose = !headerVisible && !locked && !assignedPackage.isNullOrBlank()
+        floatingCloseBtn.visibility = if (showFloatingClose) View.VISIBLE else View.GONE
+        if (showFloatingClose) floatingCloseBtn.bringToFront()
+    }
+
     fun setHeaderVisible(visible: Boolean) {
+        headerVisible = visible
         headerBar.visibility = if (visible) View.VISIBLE else View.GONE
+        updateFloatingCloseVisibility()
     }
 
     fun setLocked(isLocked: Boolean) {
@@ -297,6 +340,7 @@ class PaneCardView(
         scaleBtn.visibility = editVis
         pickBtn.visibility = editVis
         clearBtn.visibility = if (!isLocked && !assignedPackage.isNullOrBlank()) View.VISIBLE else View.GONE
+        updateFloatingCloseVisibility()
     }
 
     fun setScalePercent(percent: Int) {
@@ -325,6 +369,7 @@ class PaneCardView(
             appNameView.text = label
             appIconView.setImageDrawable(icon)
         }
+        updateFloatingCloseVisibility()
     }
 
     fun computeScreenRect(): Rect {

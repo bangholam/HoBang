@@ -1,5 +1,6 @@
 package com.hobang.cardash.ui
 
+import android.app.Activity
 import android.app.AlertDialog
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -15,12 +16,14 @@ import android.provider.Settings
 import android.util.TypedValue
 import android.view.Gravity
 import android.widget.EditText
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
+import com.hobang.cardash.R
 import com.hobang.cardash.core.AppPrefs
 import com.hobang.cardash.core.DockPosition
 import com.hobang.cardash.core.DrivingToolsHelper
@@ -52,6 +55,44 @@ class SettingsActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         rebuildScreen()
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQ_PICK_WALLPAPER && resultCode == Activity.RESULT_OK) {
+            val uri = data?.data
+            if (uri != null) {
+                val ok = prefs.saveCustomWallpaperFromUri(uri)
+                Toast.makeText(
+                    this,
+                    if (ok) "Đã lưu ảnh nền cá nhân cho HoBang!" else "Không thể đọc ảnh đã chọn, vui lòng thử ảnh khác.",
+                    Toast.LENGTH_LONG
+                ).show()
+                rebuildScreen()
+            }
+        }
+    }
+
+    private fun openWallpaperPicker() {
+        try {
+            val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "image/*"
+            }
+            @Suppress("DEPRECATION")
+            startActivityForResult(intent, REQ_PICK_WALLPAPER)
+        } catch (_: Exception) {
+            try {
+                val fallback = Intent(Intent.ACTION_GET_CONTENT).apply {
+                    type = "image/*"
+                }
+                @Suppress("DEPRECATION")
+                startActivityForResult(fallback, REQ_PICK_WALLPAPER)
+            } catch (_: Exception) {
+                Toast.makeText(this, "Không tìm thấy ứng dụng Thư viện ảnh trên máy", Toast.LENGTH_LONG).show()
+            }
+        }
     }
 
     private fun rebuildScreen() {
@@ -103,31 +144,88 @@ class SettingsActivity : AppCompatActivity() {
         topBar.addView(title)
         contentCol.addView(topBar)
 
-        // Banner trạng thái thiết bị
-        val ramStatus = TextView(this).apply {
-            val modeText = if (prefs.isLowRamActive) {
-                "Đang bật Chế độ Siêu Nhẹ (tối ưu máy yếu)"
-            } else {
-                "Chế độ Hiệu năng Đầy đủ"
-            }
-            val avail = prefs.getAvailableRamMB()
-            val verName = UpdateChecker.getCurrentVersionName(this@SettingsActivity)
-            text = "HoBang v$verName • Tổng RAM: ${prefs.deviceRamMB} MB (Trống ~${avail} MB)\n$modeText"
-            setTextColor(palette.textPrimary)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+        // Banner trạng thái thiết bị kèm Logo bo tròn viền vàng (Hình 1)
+        val bannerCard = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
             background = GradientDrawable().apply {
                 setColor(palette.surface)
-                cornerRadius = dp(10).toFloat()
-                setStroke(dp(1), palette.accent)
+                cornerRadius = dp(12).toFloat()
+                setStroke(dp(1), Color.parseColor("#B8D4AF37"))
             }
-            setPadding(dp(14), dp(12), dp(14), dp(12))
+            setPadding(dp(12), dp(12), dp(14), dp(12))
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
             ).apply { bottomMargin = dp(14) }
         }
-        contentCol.addView(ramStatus)
 
+        bannerCard.addView(ImageView(this).apply {
+            setImageResource(R.drawable.hobang_app_icon)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            layoutParams = LinearLayout.LayoutParams(dp(48), dp(48)).apply {
+                marginEnd = dp(12)
+            }
+        })
+
+        val modeText = if (prefs.isLowRamActive) {
+            "Đang bật Chế độ Siêu Nhẹ (tối ưu máy yếu)"
+        } else {
+            "Chế độ Hiệu năng Đầy đủ • Đồng Hồ Hiệp Anh"
+        }
+        val avail = prefs.getAvailableRamMB()
+        val verName = UpdateChecker.getCurrentVersionName(this)
+        bannerCard.addView(TextView(this).apply {
+            text = "HoBang v$verName • RAM: ${prefs.deviceRamMB} MB (Trống ~${avail} MB)\n$modeText"
+            setTextColor(palette.textPrimary)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        contentCol.addView(bannerCard)
+
+        // --- Ảnh nền phía sau (Cá nhân hóa) ---
+        addSectionHeader("Ảnh nền phía sau (Cá nhân hóa)")
+        val hasCustomWp = prefs.customWallpaperFile().exists()
+        addSwitchRow(
+            title = "Bật ảnh nền cá nhân phía sau",
+            subtitle = if (hasCustomWp) "Đang có ảnh nền từ Thư viện ảnh (Tắt sẽ dùng nền mặc định HoBang)" else "Chưa chọn ảnh cá nhân — hiện đang dùng nền tím mặc định HoBang",
+            checked = prefs.wallpaperEnabled
+        ) {
+            prefs.wallpaperEnabled = it
+            AppPrefs.clearWallpaperCache()
+        }
+        addActionRow(
+            title = "Chọn ảnh nền từ Thư viện ảnh",
+            subtitle = "Chọn bất kỳ ảnh nào từ máy — tự nén tối ưu RAM cho máy cấu hình yếu"
+        ) {
+            openWallpaperPicker()
+        }
+        addActionRow(
+            title = "Độ làm tối ảnh nền cá nhân",
+            subtitle = "Hiện tại: ${prefs.wallpaperDimLevel}% (giúp chữ & icon nổi rõ khi lái xe)"
+        ) {
+            val values = intArrayOf(0, 25, 45, 65)
+            val labels = arrayOf("0% (Sáng nguyên bản)", "25% (Làm tối nhẹ)", "45% (Tiêu chuẩn — Khuyên dùng)", "65% (Tối sâu dịu mắt)")
+            AlertDialog.Builder(this)
+                .setTitle("Độ làm tối ảnh nền")
+                .setItems(labels) { _, which ->
+                    prefs.wallpaperDimLevel = values[which]
+                    rebuildScreen()
+                }
+                .show()
+        }
+        if (hasCustomWp) {
+            addActionRow(
+                title = "Xóa ảnh nền cá nhân (Về nền mặc định)",
+                subtitle = "Xóa ảnh đã lưu và quay về nền tím mặc định HoBang"
+            ) {
+                prefs.clearCustomWallpaper()
+                Toast.makeText(this, "Đã quay về ảnh nền mặc định HoBang!", Toast.LENGTH_SHORT).show()
+                rebuildScreen()
+            }
+        }
+
+        // --- Ứng dụng trên HoBang ---
         addSectionHeader("Ứng dụng trên HoBang")
         addActionRow(
             title = "Chọn ứng dụng Android cho HoBang",
@@ -142,8 +240,73 @@ class SettingsActivity : AppCompatActivity() {
         ) {
             prefs.allowAllApps = it
         }
+        addSwitchRow(
+            title = "Vuốt từ phải sang trái để mở tất cả ứng dụng",
+            subtitle = "Vuốt ngang từ phải qua trái trên màn hình để mở nhanh ngăn kéo app",
+            checked = prefs.swipeLeftAllAppsEnabled
+        ) {
+            prefs.swipeLeftAllAppsEnabled = it
+        }
 
-        addSectionHeader("Giao diện Ngày/Đêm & Chia màn hình")
+        // --- Thanh Dock & Chia màn hình ---
+        addSectionHeader("Thanh Dock 3/5 & Chia màn hình")
+        addSwitchRow(
+            title = "Thanh Dock trong suốt (Tắt = Nền đậm)",
+            subtitle = "Bật để Dock xuyên thấu gọn mắt trên ảnh nền; tắt để hiện nền đặc đậm",
+            checked = prefs.dockTransparent
+        ) {
+            prefs.dockTransparent = it
+        }
+        addSwitchRow(
+            title = "Hiện thanh Dock điều khiển",
+            subtitle = "Tắt để mở rộng tối đa 100% không gian chia màn hình",
+            checked = prefs.showDockBar
+        ) {
+            prefs.showDockBar = it
+        }
+        addSwitchRow(
+            title = "Hiện Đồng hồ, GPS & Pin trên Dock",
+            subtitle = "Hiển thị giờ, tốc độ GPS và % pin ở cụm trên thanh Dock",
+            checked = prefs.showClockAndBattery
+        ) {
+            prefs.showClockAndBattery = it
+        }
+        addSwitchRow(
+            title = "Hiện 3 ứng dụng mở gần nhất trên Dock",
+            subtitle = "Hiển thị 3 icon app vừa dùng ở khoảng giữa Dock để chuyển nhanh 1 chạm",
+            checked = prefs.showMediaControls
+        ) {
+            prefs.showMediaControls = it
+        }
+        addSwitchRow(
+            title = "Hiện nút Mic / Trợ lý giọng nói trên Dock",
+            subtitle = "Bấm nhanh trợ lý giọng nói ngay trên thanh Dock",
+            checked = prefs.showVoiceButton
+        ) {
+            prefs.showVoiceButton = it
+        }
+        addSwitchRow(
+            title = "Hiện nút Khóa bố cục trên Dock",
+            subtitle = "Bật/tắt nhanh khóa chống chạm nhầm khi xe đi đường xóc",
+            checked = prefs.showLockButton
+        ) {
+            prefs.showLockButton = it
+        }
+        addSwitchRow(
+            title = "Hiện thanh tiêu đề trên mỗi ô",
+            subtitle = "Khi tắt thanh tiêu đề, vẫn giữ sẵn nút ✕ nổi ở góc phải mỗi ô để tắt nhanh app",
+            checked = prefs.showPaneHeaders
+        ) {
+            prefs.showPaneHeaders = it
+        }
+        addSwitchRow(
+            title = "Khóa bố cục chống chạm nhầm",
+            subtitle = "Khóa thanh kéo chia ô và nút đổi app khi xe chạy đường xóc",
+            checked = prefs.layoutLocked
+        ) {
+            prefs.layoutLocked = it
+        }
+
         addActionRow(
             title = "Giao diện Sáng / Tối",
             subtitle = prefs.themeMode.label
@@ -205,37 +368,14 @@ class SettingsActivity : AppCompatActivity() {
                 .show()
         }
 
-        addSwitchRow(
-            title = "Hiện thanh tiêu đề trên mỗi ô",
-            subtitle = "Chạm đúp thanh tiêu đề để phóng to/thu nhỏ ô • Bấm nút % để đổi tỉ lệ hiển thị",
-            checked = prefs.showPaneHeaders
-        ) {
-            prefs.showPaneHeaders = it
-        }
-
-        addSwitchRow(
-            title = "Khóa bố cục chống chạm nhầm",
-            subtitle = "Khóa thanh kéo chia ô và nút đổi app khi xe chạy đường xóc",
-            checked = prefs.layoutLocked
-        ) {
-            prefs.layoutLocked = it
-        }
-
-        addSectionHeader("Tiện ích lái xe trên thanh điều khiển")
+        // --- Tiện ích lái xe ---
+        addSectionHeader("Tiện ích lái xe & Cử chỉ")
         addSwitchRow(
             title = "Hiện tốc độ GPS (km/h)",
             subtitle = "Hiển thị tốc độ di chuyển thực tế ngay dưới đồng hồ (siêu nhẹ)",
             checked = prefs.showGpsSpeed
         ) {
             prefs.showGpsSpeed = it
-        }
-
-        addSwitchRow(
-            title = "Hiện nút điều khiển nhạc gọn (⏮ ⏯ ⏭)",
-            subtitle = "Chuyển bài Zing MP3 / Spotify / YouTube ngay trên thanh điều khiển",
-            checked = prefs.showMediaControls
-        ) {
-            prefs.showMediaControls = it
         }
 
         addSwitchRow(
@@ -259,7 +399,7 @@ class SettingsActivity : AppCompatActivity() {
 
         addSwitchRow(
             title = "Cử chỉ lái xe không cần nhìn (Blind Gestures)",
-            subtitle = "Vuốt mép trái: Độ sáng • Vuốt mép phải: Âm lượng • Vuốt 2 ngón: Chuyển bài nhạc",
+            subtitle = "Vuốt dọc mép trái: Độ sáng • Vuốt dọc mép phải: Âm lượng • Vuốt 2 ngón: Chuyển bài",
             checked = prefs.drivingGesturesEnabled
         ) {
             prefs.drivingGesturesEnabled = it
@@ -331,6 +471,7 @@ class SettingsActivity : AppCompatActivity() {
             prefs.animationsEnabled = it
         }
 
+        // --- Tự động hóa & Bảo vệ máy ---
         addSectionHeader("Tự động hóa & Bảo vệ máy trên xe")
         addActionRow(
             title = "Đặt HoBang làm Màn hình chính của xe (Car Launcher)",
@@ -353,14 +494,14 @@ class SettingsActivity : AppCompatActivity() {
 
         addSwitchRow(
             title = "Bảo vệ chống quá nhiệt taplo (> 43°C)",
-            subtitle = "Hiển thị % pin & nhiệt độ trên Dock, tự giảm sáng khi phơi nắng quá nóng",
+            subtitle = "Tự giảm sáng bảo vệ pin & màn hình khi phơi nắng quá nóng",
             checked = prefs.thermalGuardEnabled
         ) {
             prefs.thermalGuardEnabled = it
         }
         addSwitchRow(
             title = "Tự mở HoBang khi bật khóa điện / kết nối Bluetooth",
-            subtitle = "Vừa nổ máy xe sẽ tự hiện màn hình chào HoBang rồi vào giao diện chia ô",
+            subtitle = "Vừa nổ máy xe sẽ tự hiện màn hình chờ thương hiệu HoBang rồi vào giao diện chia ô",
             checked = prefs.autoStartOnCarPower
         ) {
             prefs.autoStartOnCarPower = it
@@ -374,7 +515,8 @@ class SettingsActivity : AppCompatActivity() {
             prefs.deepSleepOnPowerOff = it
         }
 
-        addSectionHeader("Đa nhiệm Freeform & Nút nổi")
+        // --- Đa nhiệm Freeform & Nút nổi ---
+        addSectionHeader("Đa nhiệm Freeform & Nút Logo nổi")
         addSwitchRow(
             title = "Mở app vào đúng tọa độ ô (Freeform / Split-Screen)",
             subtitle = "Tự đặt khung kích thước cho ứng dụng khi mở trên màn Android hoặc máy bật Freeform",
@@ -384,8 +526,8 @@ class SettingsActivity : AppCompatActivity() {
         }
 
         addSwitchRow(
-            title = "Hiện nút nổi \"HB\" trên màn hình",
-            subtitle = "Chạm nút tròn HB để quay lại HoBang từ bất kỳ ứng dụng nào",
+            title = "Hiện nút Logo HoBang nổi (Hút cạnh + Tự mờ 4s)",
+            subtitle = "Chạm Logo vàng nổi để quay lại HoBang từ mọi ứng dụng; nhấn giữ để chỉnh nhạc",
             checked = prefs.floatingDockEnabled
         ) { enabled ->
             if (enabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(this)) {
@@ -408,6 +550,7 @@ class SettingsActivity : AppCompatActivity() {
             }
         }
 
+        // --- Tối ưu máy yếu ---
         addSectionHeader("Tối ưu cho máy cấu hình yếu (Siêu nhẹ)")
         addActionRow(
             title = "Chế độ tiết kiệm RAM",
@@ -446,10 +589,11 @@ class SettingsActivity : AppCompatActivity() {
             prefs.antiFreezeWatchdog = it
         }
 
+        // --- Sao lưu & Khôi phục ---
         addSectionHeader("Sao lưu & Khôi phục cấu hình")
         addActionRow(
             title = "Xuất cấu hình HoBang (Sao chép JSON)",
-            subtitle = "Lưu toàn bộ danh sách app, kiểu chia và 3 bộ kịch bản để dùng khi đổi máy"
+            subtitle = "Lưu toàn bộ danh sách app, kiểu chia và cài đặt Dock để dùng khi đổi máy"
         ) {
             val json = prefs.exportToJson()
             val cb = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
@@ -483,6 +627,7 @@ class SettingsActivity : AppCompatActivity() {
                 .show()
         }
 
+        // --- Cập nhật OTA ---
         addSectionHeader("Cập nhật liên tục từ GitHub (OTA)")
         addActionRow(
             title = "Kiểm tra bản cập nhật mới nhất",
@@ -597,5 +742,9 @@ class SettingsActivity : AppCompatActivity() {
         row.addView(sw)
         row.setOnClickListener { sw.isChecked = !sw.isChecked }
         contentCol.addView(row)
+    }
+
+    companion object {
+        private const val REQ_PICK_WALLPAPER = 502
     }
 }

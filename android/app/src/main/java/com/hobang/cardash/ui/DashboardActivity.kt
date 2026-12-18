@@ -27,6 +27,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
+import android.view.animation.DecelerateInterpolator
 import android.widget.BaseAdapter
 import android.widget.FrameLayout
 import android.widget.GridView
@@ -66,15 +67,28 @@ class DashboardActivity : AppCompatActivity(), PaneCardView.Listener {
 
     private lateinit var prefs: AppPrefs
     private lateinit var rootFrame: FrameLayout
+    private lateinit var wallpaperImageView: ImageView
+    private lateinit var wallpaperDimView: View
     private lateinit var dockContainer: LinearLayout
     private lateinit var workspaceFrame: FrameLayout
     private lateinit var dividerHandle: View
     private lateinit var dividerGrip: View
+    private lateinit var dividerPreviewGuide: View
     private lateinit var hudPillView: TextView
     private lateinit var nowPlayingPill: LinearLayout
     private lateinit var nowPlayingText: TextView
 
-    // Cụm đồng hồ Taplo số + Pin/Nhiệt độ + Thời gian chạy xe
+    // Ngăn kéo Tất cả ứng dụng (Vuốt từ phải sang trái để mở)
+    private lateinit var allAppsBackdrop: View
+    private lateinit var allAppsDrawer: LinearLayout
+    private lateinit var drawerTitleText: TextView
+    private lateinit var drawerCloseBtn: ImageView
+    private lateinit var drawerPaneTabs: LinearLayout
+    private lateinit var drawerGridView: GridView
+    private var isDrawerOpen = false
+    private var drawerTargetPaneIndex = 0
+
+    // Cụm đồng hồ Taplo số + Pin/Nhiệt độ (Top Dock)
     private lateinit var clusterBox: LinearLayout
     private lateinit var clockText: TextView
     private lateinit var gpsValueText: TextView
@@ -82,22 +96,24 @@ class DashboardActivity : AppCompatActivity(), PaneCardView.Listener {
     private lateinit var batteryTempText: TextView
     private lateinit var tripTimerText: TextView
 
-    // Nút Icon Vector đồng bộ trên Dock
+    // 3 ứng dụng bật gần nhất ở giữa Dock
+    private lateinit var recentAppsContainer: LinearLayout
+    private val recentAppBtns = ArrayList<ImageView>(3)
+    private val recentAppSlots = arrayOfNulls<String>(3)
+
+    // Các nút điều khiển ở dưới Dock (Chia màn, Mic, Khóa, Cài đặt, Phím Home)
+    private lateinit var bottomDockGroup: LinearLayout
     private lateinit var layoutIconBtn: ImageView
     private lateinit var micIconBtn: ImageView
-    private lateinit var dndIconBtn: ImageView
-    private lateinit var runAllIconBtn: ImageView
-    private lateinit var swapIconBtn: ImageView
-    private lateinit var mediaGroup: LinearLayout
-    private lateinit var prevIconBtn: ImageView
-    private lateinit var playPauseIconBtn: ImageView
-    private lateinit var nextIconBtn: ImageView
     private lateinit var lockIconBtn: ImageView
     private lateinit var settingsIconBtn: ImageView
+    private lateinit var homeIconBtn: ImageView
     private lateinit var ramBadge: TextView
 
     private val paneViews = ArrayList<PaneCardView>(4)
     private var dividerIsVertical = true
+    private var dividerDragging = false
+    private var pendingDividerRatio = 0.50f
     private var currentSpeedKmh = 0
     private var batteryPercent = 100
     private var batteryTempC = 34.0f
@@ -107,10 +123,14 @@ class DashboardActivity : AppCompatActivity(), PaneCardView.Listener {
     private var tripStartElapsedMs = 0L
     private var fatigueReminded = false
 
-    // Cử chỉ lái xe không cần nhìn (2 ngón đổi bài / vuốt mép trái sáng / mép phải âm lượng)
+    // Cử chỉ vuốt phải -> trái mở Tất cả ứng dụng & cử chỉ lái xe
+    private var swipeStartX = 0f
+    private var swipeStartY = 0f
+    private var swipeHandled = false
     private var twoFingerStartX = 0f
     private var twoFingerTriggered = false
     private var edgeGestureMode = 0 // 0=none, 1=brightness(left), 2=volume(right)
+    private var edgeStartX = 0f
     private var edgeStartY = 0f
     private var edgeStartVal = 0f
 
@@ -189,7 +209,7 @@ class DashboardActivity : AppCompatActivity(), PaneCardView.Listener {
             registerReceiver(batteryReceiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
         }
 
-        // Tự kiểm tra bản cập nhật mới âm thầm từ GitHub (1 lần/phiên, không ảnh hưởng khởi động)
+        // Tự kiểm tra bản cập nhật mới âm thầm từ GitHub
         rootFrame.postDelayed({ UpdateChecker.checkSilently(this) }, 2500L)
     }
 
@@ -200,9 +220,11 @@ class DashboardActivity : AppCompatActivity(), PaneCardView.Listener {
         applyScreenKeepOn()
         syncFloatingDock()
         syncGpsSpeed()
+        applyWallpaper()
         applyCurrentTheme()
         applyInteractiveEffects()
         refreshPanesData()
+        refreshRecentAppsDock()
 
         NowPlayingBus.listener = { info -> updateNowPlayingPill(info) }
         updateNowPlayingPill(NowPlayingBus.current)
@@ -245,20 +267,74 @@ class DashboardActivity : AppCompatActivity(), PaneCardView.Listener {
         super.onTrimMemory(level)
         if (level >= TRIM_MEMORY_RUNNING_LOW) {
             AppLauncher.clearIconCache()
+            AppPrefs.clearWallpaperCache()
             if (prefs.antiFreezeWatchdog && level >= TRIM_MEMORY_RUNNING_CRITICAL) {
                 protectPrimaryNavigationPane()
             }
         }
     }
 
-    // --- Cử chỉ lái xe không cần nhìn (Blind Driving Gestures) ---
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {
+        if (isDrawerOpen) {
+            closeAllAppsDrawer()
+            return
+        }
+        super.onBackPressed()
+    }
+
+    // --- Xử lý vuốt Phải -> Trái mở Tất cả ứng dụng & Cử chỉ lái xe ---
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
-        if (prefs.drivingGesturesEnabled && !isDeepSleeping) {
-            if (handleDrivingGestures(ev)) {
+        if (!isDeepSleeping && !dividerDragging) {
+            if (handleDrawerSwipeGesture(ev)) {
                 return true
+            }
+            if (!isDrawerOpen && prefs.drivingGesturesEnabled) {
+                if (handleDrivingGestures(ev)) {
+                    return true
+                }
             }
         }
         return super.dispatchTouchEvent(ev)
+    }
+
+    private fun handleDrawerSwipeGesture(ev: MotionEvent): Boolean {
+        if (!prefs.swipeLeftAllAppsEnabled && !isDrawerOpen) return false
+        when (ev.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                swipeStartX = ev.rawX
+                swipeStartY = ev.rawY
+                swipeHandled = false
+            }
+            MotionEvent.ACTION_MOVE -> {
+                if (ev.pointerCount == 1 && !swipeHandled) {
+                    val dx = ev.rawX - swipeStartX
+                    val dy = ev.rawY - swipeStartY
+                    if (!isDrawerOpen) {
+                        // Vuốt từ phải sang trái để mở ngăn kéo Tất cả ứng dụng
+                        if (dx < -dp(58) && abs(dx) > abs(dy) * 1.45f) {
+                            swipeHandled = true
+                            edgeGestureMode = 0
+                            openAllAppsDrawer()
+                            return true
+                        }
+                    } else {
+                        // Đang mở ngăn kéo: vuốt từ trái sang phải để đóng
+                        if (dx > dp(52) && abs(dx) > abs(dy) * 1.45f) {
+                            swipeHandled = true
+                            closeAllAppsDrawer()
+                            return true
+                        }
+                    }
+                }
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                val consumed = swipeHandled
+                swipeHandled = false
+                if (consumed) return true
+            }
+        }
+        return false
     }
 
     private fun handleDrivingGestures(ev: MotionEvent): Boolean {
@@ -277,15 +353,15 @@ class DashboardActivity : AppCompatActivity(), PaneCardView.Listener {
             }
             MotionEvent.ACTION_DOWN -> {
                 val relX = ev.rawX - wsLoc[0]
-                val edgeZone = wsW * 0.11f
+                val edgeZone = wsW * 0.10f
+                edgeStartX = ev.rawX
+                edgeStartY = ev.rawY
                 if (relX in 0f..edgeZone) {
                     edgeGestureMode = 1 // Mép trái -> Độ sáng
-                    edgeStartY = ev.rawY
                     val cur = window.attributes.screenBrightness
                     edgeStartVal = if (cur < 0f) 0.7f else cur
                 } else if (relX in (wsW - edgeZone)..wsW) {
-                    edgeGestureMode = 2 // Mép phải -> Âm lượng
-                    edgeStartY = ev.rawY
+                    edgeGestureMode = 2 // Mép phải -> Âm lượng (chỉ khi vuốt dọc)
                     val am = getSystemService(Context.AUDIO_SERVICE) as? AudioManager
                     val maxV = (am?.getStreamMaxVolume(AudioManager.STREAM_MUSIC) ?: 15).coerceAtLeast(1)
                     val curV = am?.getStreamVolume(AudioManager.STREAM_MUSIC) ?: 7
@@ -311,8 +387,9 @@ class DashboardActivity : AppCompatActivity(), PaneCardView.Listener {
                         return true
                     }
                 } else if (ev.pointerCount == 1 && edgeGestureMode != 0) {
+                    val dx = abs(ev.rawX - edgeStartX)
                     val dy = edgeStartY - ev.rawY
-                    if (abs(dy) > dp(18)) {
+                    if (abs(dy) > dp(22) && abs(dy) > dx * 1.35f) {
                         val delta = dy / (wsH * 0.65f)
                         val target = (edgeStartVal + delta).coerceIn(0.05f, 1.0f)
                         if (edgeGestureMode == 1) {
@@ -398,6 +475,7 @@ class DashboardActivity : AppCompatActivity(), PaneCardView.Listener {
         val availMB = prefs.getAvailableRamMB()
         if (availMB in 1..180) {
             AppLauncher.clearIconCache()
+            AppPrefs.clearWallpaperCache()
             if (prefs.isLowRamActive) protectPrimaryNavigationPane()
         }
     }
@@ -426,12 +504,12 @@ class DashboardActivity : AppCompatActivity(), PaneCardView.Listener {
     private fun enterDeepSleepMode() {
         if (isDeepSleeping) return
         isDeepSleeping = true
-        // Tự động lưu vị trí đỗ xe ngay khi tắt máy xe!
         if (prefs.autoParkingPinEnabled) {
             saveCurrentParkingPin(showToastMsg = false)
         }
         gpsTracker?.stop()
         AppLauncher.clearIconCache()
+        AppPrefs.clearWallpaperCache()
         window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         val lp = window.attributes
         lp.screenBrightness = 0.01f
@@ -470,7 +548,7 @@ class DashboardActivity : AppCompatActivity(), PaneCardView.Listener {
     private fun updateBatteryTempDisplay() {
         val palette = prefs.currentPalette()
         val tempInt = batteryTempC.roundToInt()
-        batteryTempText.text = "${batteryPercent}% • ${tempInt}°"
+        batteryTempText.text = "${batteryPercent}%"
         val overheating = (batteryTempC >= 43.0f)
         batteryTempText.setTextColor(if (overheating) Color.parseColor("#EF4444") else palette.textSecondary)
 
@@ -499,6 +577,18 @@ class DashboardActivity : AppCompatActivity(), PaneCardView.Listener {
         }
     }
 
+    private fun applyWallpaper() {
+        val dm = resources.displayMetrics
+        val bmp = prefs.loadWallpaperBitmap(dm.widthPixels, dm.heightPixels)
+        wallpaperImageView.setImageBitmap(bmp)
+        val dimAlpha = if (prefs.hasActiveCustomWallpaper()) {
+            (prefs.wallpaperDimLevel * 255 / 100).coerceIn(0, 210)
+        } else {
+            42
+        }
+        wallpaperDimView.setBackgroundColor(Color.argb(dimAlpha, 0, 0, 0))
+    }
+
     private fun buildUi() {
         rootFrame = FrameLayout(this).apply {
             addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
@@ -506,7 +596,26 @@ class DashboardActivity : AppCompatActivity(), PaneCardView.Listener {
             }
         }
 
-        workspaceFrame = FrameLayout(this)
+        // Lớp ảnh nền mặc định tím-indigo / ảnh cá nhân thư viện ảnh
+        wallpaperImageView = ImageView(this).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            )
+        }
+        wallpaperDimView = View(this).apply {
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            )
+        }
+        rootFrame.addView(wallpaperImageView)
+        rootFrame.addView(wallpaperDimView)
+
+        workspaceFrame = FrameLayout(this).apply {
+            setBackgroundColor(Color.TRANSPARENT)
+        }
 
         for (i in 0 until 4) {
             val pane = PaneCardView(this, i).apply {
@@ -523,29 +632,39 @@ class DashboardActivity : AppCompatActivity(), PaneCardView.Listener {
         }
         dividerGrip = View(this).apply {
             background = GradientDrawable().apply {
-                setColor(Color.parseColor("#64748B"))
+                setColor(Color.parseColor("#94A3B8"))
                 cornerRadius = dp(3).toFloat()
             }
         }
         (dividerHandle as FrameLayout).addView(
             dividerGrip,
-            FrameLayout.LayoutParams(dp(4), dp(46), Gravity.CENTER)
+            FrameLayout.LayoutParams(dp(4), dp(42), Gravity.CENTER)
         )
         workspaceFrame.addView(dividerHandle)
 
-        // HUD Pill nổi giữa màn hình (hiện % tỷ lệ chia, âm lượng, độ sáng, cử chỉ vuốt)
+        // Thanh dẫn hướng vàng kim 60 FPS khi kéo chia màn hình (2-Phase Lightweight Drag)
+        dividerPreviewGuide = View(this).apply {
+            visibility = View.GONE
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#E5D4AF37"))
+                cornerRadius = dp(3).toFloat()
+            }
+        }
+        workspaceFrame.addView(dividerPreviewGuide)
+
+        // HUD Pill nổi giữa màn hình
         hudPillView = TextView(this).apply {
             visibility = View.GONE
             setTextColor(Color.WHITE)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
             background = GradientDrawable().apply {
                 setColor(Color.parseColor("#EB0F172A"))
-                cornerRadius = dp(20).toFloat()
-                setStroke(dp(1), Color.parseColor("#2563EB"))
+                cornerRadius = dp(18).toFloat()
+                setStroke(dp(1), Color.parseColor("#D4AF37"))
             }
-            setPadding(dp(16), dp(7), dp(16), dp(7))
+            setPadding(dp(14), dp(6), dp(14), dp(6))
             layoutParams = FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.WRAP_CONTENT,
                 FrameLayout.LayoutParams.WRAP_CONTENT,
@@ -554,22 +673,22 @@ class DashboardActivity : AppCompatActivity(), PaneCardView.Listener {
         }
         workspaceFrame.addView(hudPillView)
 
-        // Thanh Now Playing Mini nổi gọn ở mép dưới (không tốn 1 ô chia màn hình riêng)
+        // Thanh Now Playing Mini nổi gọn ở mép dưới
         nowPlayingPill = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             visibility = View.GONE
             background = GradientDrawable().apply {
-                setColor(Color.parseColor("#E80F141F"))
-                cornerRadius = dp(18).toFloat()
-                setStroke(dp(1), Color.parseColor("#2A354D"))
+                setColor(Color.parseColor("#D80F141F"))
+                cornerRadius = dp(16).toFloat()
+                setStroke(dp(1), Color.parseColor("#38D4AF37"))
             }
-            setPadding(dp(12), dp(5), dp(10), dp(5))
+            setPadding(dp(12), dp(4), dp(10), dp(4))
             layoutParams = FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.WRAP_CONTENT,
                 FrameLayout.LayoutParams.WRAP_CONTENT,
                 Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
-            ).apply { bottomMargin = dp(10) }
+            ).apply { bottomMargin = dp(8) }
             setOnClickListener {
                 MediaControllerHelper.playPause(this@DashboardActivity)
                 showHudPill("⏯ Phát / Tạm dừng nhạc")
@@ -577,7 +696,7 @@ class DashboardActivity : AppCompatActivity(), PaneCardView.Listener {
         }
         nowPlayingText = TextView(this).apply {
             setTextColor(Color.WHITE)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
             maxLines = 1
             maxEms = 22
@@ -586,16 +705,17 @@ class DashboardActivity : AppCompatActivity(), PaneCardView.Listener {
         nowPlayingPill.addView(nowPlayingText)
         workspaceFrame.addView(nowPlayingPill)
 
-        // Thanh Dock phong cách Car Cockpit tối giản
+        // --- Thanh Dock siêu gọn 3/5 (đồng bộ hoàn toàn với HoBang iOS v1.6.26) ---
         dockContainer = LinearLayout(this).apply {
             gravity = Gravity.CENTER
-            setPadding(dp(6), dp(6), dp(6), dp(6))
+            setPadding(dp(3), dp(5), dp(3), dp(5))
         }
 
+        // 1. Cụm trên: Đồng hồ + Tốc độ GPS + Pin
         clusterBox = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setPadding(dp(2), dp(2), dp(2), dp(2))
+            setPadding(dp(1), dp(2), dp(1), dp(2))
             setOnClickListener {
                 if (gpsTracker?.hasLocationPermission() == false) {
                     ActivityCompat.requestPermissions(
@@ -611,14 +731,15 @@ class DashboardActivity : AppCompatActivity(), PaneCardView.Listener {
 
         clockText = TextView(this).apply {
             text = clockFormat.format(Date())
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
             typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
             gravity = Gravity.CENTER
+            maxLines = 1
         }
 
         gpsValueText = TextView(this).apply {
             text = "0"
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
             typeface = Typeface.create("sans-serif-light", Typeface.BOLD)
             gravity = Gravity.CENTER
             includeFontPadding = false
@@ -626,22 +747,23 @@ class DashboardActivity : AppCompatActivity(), PaneCardView.Listener {
 
         gpsUnitText = TextView(this).apply {
             text = "km/h"
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 8.5f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 7f)
             typeface = Typeface.DEFAULT_BOLD
-            letterSpacing = 0.08f
             gravity = Gravity.CENTER
         }
 
         batteryTempText = TextView(this).apply {
-            text = "100% • 34°"
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 8.5f)
+            text = "100%"
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 7.5f)
             gravity = Gravity.CENTER
+            maxLines = 1
         }
 
         tripTimerText = TextView(this).apply {
             text = "00:00"
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 8.5f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 7f)
             gravity = Gravity.CENTER
+            visibility = View.GONE
         }
 
         clusterBox.addView(clockText)
@@ -650,39 +772,35 @@ class DashboardActivity : AppCompatActivity(), PaneCardView.Listener {
         clusterBox.addView(batteryTempText)
         clusterBox.addView(tripTimerText)
 
+        // 2. Phần giữa Dock: 3 ứng dụng bật gần nhất
+        recentAppsContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(dp(1), dp(2), dp(1), dp(2))
+        }
+        for (i in 0 until 3) {
+            val slotIdx = i
+            val btn = ImageView(this).apply {
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                setPadding(dp(3), dp(3), dp(3), dp(3))
+                setOnClickListener { onRecentDockAppClicked(slotIdx) }
+            }
+            recentAppBtns.add(btn)
+            recentAppsContainer.addView(btn)
+        }
+
+        // 3. Cụm dưới Dock: Chia màn hình, Mic, Khóa, Cài đặt, Phím Home
+        bottomDockGroup = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+        }
+
         layoutIconBtn = makeDockIconBtn(R.drawable.ic_hb_layout) {
             if (prefs.layoutLocked) Toast.makeText(this, "Đang khóa bố cục — bấm ổ khóa để mở", Toast.LENGTH_SHORT).show()
             else showLayoutMenuDialog()
         }
 
         micIconBtn = makeDockIconBtn(R.drawable.ic_hb_mic) { DrivingToolsHelper.launchVoiceAssistant(this) }
-        runAllIconBtn = makeDockIconBtn(R.drawable.ic_hb_play) { launchAllVisiblePanes() }
-
-        dndIconBtn = makeDockIconBtn(R.drawable.ic_hb_dnd) {
-            DrivingToolsHelper.toggleDrivingDnd(this)
-            applyCurrentTheme()
-        }
-
-        swapIconBtn = makeDockIconBtn(R.drawable.ic_hb_swap) {
-            if (!prefs.layoutLocked) {
-                prefs.swapPanes(0, 1)
-                prefs.recordCurrentAsRecentSetup()
-                refreshPanesData()
-                animateVisiblePanes()
-            }
-        }
-
-        mediaGroup = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-            setPadding(dp(2), dp(2), dp(2), dp(2))
-        }
-        prevIconBtn = makeMiniMediaIcon(R.drawable.ic_hb_prev) { MediaControllerHelper.previous(this) }
-        playPauseIconBtn = makeMiniMediaIcon(R.drawable.ic_hb_play) { MediaControllerHelper.playPause(this) }
-        nextIconBtn = makeMiniMediaIcon(R.drawable.ic_hb_next) { MediaControllerHelper.next(this) }
-        mediaGroup.addView(prevIconBtn)
-        mediaGroup.addView(playPauseIconBtn)
-        mediaGroup.addView(nextIconBtn)
 
         lockIconBtn = makeDockIconBtn(R.drawable.ic_hb_unlock) {
             prefs.layoutLocked = !prefs.layoutLocked
@@ -696,39 +814,308 @@ class DashboardActivity : AppCompatActivity(), PaneCardView.Listener {
             startActivity(Intent(this, SettingsActivity::class.java))
         }
 
+        homeIconBtn = makeDockIconBtn(R.drawable.ic_hb_home) {
+            goToSystemHome()
+        }
+
         ramBadge = TextView(this).apply {
             text = "LITE"
             setTextColor(Color.parseColor("#2ECC71"))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 8.5f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 7f)
             typeface = Typeface.DEFAULT_BOLD
-            letterSpacing = 0.1f
             gravity = Gravity.CENTER
             visibility = View.GONE
         }
 
+        bottomDockGroup.addView(layoutIconBtn)
+        bottomDockGroup.addView(micIconBtn)
+        bottomDockGroup.addView(lockIconBtn)
+        bottomDockGroup.addView(settingsIconBtn)
+        bottomDockGroup.addView(homeIconBtn)
+        bottomDockGroup.addView(ramBadge)
+
         dockContainer.addView(clusterBox)
-        dockContainer.addView(layoutIconBtn)
-        dockContainer.addView(micIconBtn)
-        dockContainer.addView(runAllIconBtn)
-        dockContainer.addView(dndIconBtn)
-        dockContainer.addView(swapIconBtn)
-        dockContainer.addView(mediaGroup)
-        dockContainer.addView(lockIconBtn)
-        dockContainer.addView(settingsIconBtn)
-        dockContainer.addView(ramBadge)
+        dockContainer.addView(recentAppsContainer)
+        dockContainer.addView(bottomDockGroup)
+
+        // --- Ngăn kéo Tất cả ứng dụng (Vuốt Phải -> Trái) ---
+        allAppsBackdrop = View(this).apply {
+            setBackgroundColor(Color.parseColor("#9904070E"))
+            visibility = View.GONE
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            )
+            setOnClickListener { closeAllAppsDrawer() }
+        }
+
+        allAppsDrawer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = View.GONE
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            isClickable = true
+        }
+
+        val drawerHeader = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(8) }
+        }
+        drawerTitleText = TextView(this).apply {
+            text = "Tất cả ứng dụng"
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+            typeface = Typeface.DEFAULT_BOLD
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        drawerCloseBtn = ImageView(this).apply {
+            setImageResource(R.drawable.ic_hb_close)
+            setColorFilter(Color.WHITE, PorterDuff.Mode.SRC_IN)
+            setPadding(dp(6), dp(6), dp(6), dp(6))
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(Color.parseColor("#33FFFFFF"))
+            }
+            layoutParams = LinearLayout.LayoutParams(dp(28), dp(28))
+            setOnClickListener { closeAllAppsDrawer() }
+        }
+        drawerHeader.addView(drawerTitleText)
+        drawerHeader.addView(drawerCloseBtn)
+
+        drawerPaneTabs = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(10) }
+        }
+
+        drawerGridView = GridView(this).apply {
+            numColumns = 4
+            verticalSpacing = dp(8)
+            horizontalSpacing = dp(8)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                0,
+                1f
+            )
+        }
+
+        allAppsDrawer.addView(drawerHeader)
+        allAppsDrawer.addView(drawerPaneTabs)
+        allAppsDrawer.addView(drawerGridView)
 
         rootFrame.addView(workspaceFrame)
         rootFrame.addView(dockContainer)
+        rootFrame.addView(allAppsBackdrop)
+        rootFrame.addView(allAppsDrawer)
+    }
+
+    private fun goToSystemHome() {
+        UiEffects.hapticTap(homeIconBtn, prefs.hapticFeedbackEnabled)
+        try {
+            val homeIntent = Intent(Intent.ACTION_MAIN).apply {
+                addCategory(Intent.CATEGORY_HOME)
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK
+            }
+            startActivity(homeIntent)
+        } catch (_: Exception) {
+            moveTaskToBack(true)
+        }
+    }
+
+    private fun openAllAppsDrawer() {
+        if (isDrawerOpen) return
+        isDrawerOpen = true
+        UiEffects.hapticTap(rootFrame, prefs.hapticFeedbackEnabled)
+
+        val totalW = rootFrame.width.coerceAtLeast(resources.displayMetrics.widthPixels)
+        val drawerW = minOf((totalW * 0.66f).toInt(), dp(440)).coerceAtLeast(dp(260))
+        allAppsDrawer.layoutParams = FrameLayout.LayoutParams(
+            drawerW,
+            FrameLayout.LayoutParams.MATCH_PARENT,
+            Gravity.END
+        )
+
+        val palette = prefs.currentPalette()
+        allAppsDrawer.background = GradientDrawable().apply {
+            setColor(if (palette.isLight) Color.parseColor("#F2F5F7FB") else Color.parseColor("#F00C101B"))
+            setStroke(dp(1), Color.parseColor("#44D4AF37"))
+        }
+        drawerTitleText.setTextColor(palette.textPrimary)
+        drawerCloseBtn.setColorFilter(palette.textPrimary, PorterDuff.Mode.SRC_IN)
+
+        val activeCount = activeLayoutMode().paneCount
+        if (drawerTargetPaneIndex >= activeCount) drawerTargetPaneIndex = 0
+        rebuildDrawerPaneTabs(activeCount, palette)
+
+        val apps = AppLauncher.loadInstalledApps(this, onlyAllowed = true, prefs = prefs)
+        drawerTitleText.text = "Tất cả ứng dụng (${apps.size})"
+        drawerGridView.numColumns = if (drawerW >= dp(360)) 4 else 3
+        drawerGridView.adapter = QuickAppGridAdapter(apps, palette)
+        drawerGridView.setOnItemClickListener { _, _, position, _ ->
+            val picked = apps[position]
+            val targetPane = drawerTargetPaneIndex.coerceIn(0, activeLayoutMode().paneCount - 1)
+            prefs.setPanePackage(targetPane, picked.packageName)
+            prefs.recordRecentApp(picked.packageName)
+            prefs.recordCurrentAsRecentSetup()
+            paneViews[targetPane].bindPackage(picked.packageName)
+            refreshRecentAppsDock()
+            closeAllAppsDrawer()
+            val rect = paneViews[targetPane].computeScreenRect()
+            AppLauncher.launchAppInBounds(this, picked.packageName, rect, targetPane > 0, prefs.useFreeformBounds)
+        }
+
+        allAppsBackdrop.visibility = View.VISIBLE
+        allAppsDrawer.visibility = View.VISIBLE
+        allAppsBackdrop.bringToFront()
+        allAppsDrawer.bringToFront()
+
+        if (prefs.animationsEnabled) {
+            allAppsBackdrop.alpha = 0f
+            allAppsBackdrop.animate().alpha(1f).setDuration(200L).start()
+            allAppsDrawer.translationX = drawerW.toFloat()
+            allAppsDrawer.animate()
+                .translationX(0f)
+                .setDuration(240L)
+                .setInterpolator(DecelerateInterpolator())
+                .start()
+        } else {
+            allAppsBackdrop.alpha = 1f
+            allAppsDrawer.translationX = 0f
+        }
+    }
+
+    private fun rebuildDrawerPaneTabs(activeCount: Int, palette: ThemePalette) {
+        drawerPaneTabs.removeAllViews()
+        for (i in 0 until activeCount) {
+            val idx = i
+            val selected = (idx == drawerTargetPaneIndex)
+            val tab = TextView(this).apply {
+                text = "Ô ${idx + 1}"
+                setTextColor(if (selected) Color.WHITE else palette.textSecondary)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                typeface = Typeface.DEFAULT_BOLD
+                gravity = Gravity.CENTER
+                background = GradientDrawable().apply {
+                    setColor(if (selected) palette.accent else palette.pillBg)
+                    cornerRadius = dp(8).toFloat()
+                }
+                setPadding(dp(10), dp(6), dp(10), dp(6))
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    if (idx > 0) marginStart = dp(6)
+                }
+                setOnClickListener {
+                    drawerTargetPaneIndex = idx
+                    rebuildDrawerPaneTabs(activeCount, palette)
+                }
+            }
+            drawerPaneTabs.addView(tab)
+        }
+    }
+
+    private fun closeAllAppsDrawer() {
+        if (!isDrawerOpen) return
+        isDrawerOpen = false
+        if (prefs.animationsEnabled) {
+            val drawerW = allAppsDrawer.width.coerceAtLeast(dp(260)).toFloat()
+            allAppsBackdrop.animate().alpha(0f).setDuration(180L).withEndAction {
+                allAppsBackdrop.visibility = View.GONE
+            }.start()
+            allAppsDrawer.animate()
+                .translationX(drawerW)
+                .setDuration(200L)
+                .setInterpolator(DecelerateInterpolator())
+                .withEndAction {
+                    allAppsDrawer.visibility = View.GONE
+                    allAppsDrawer.translationX = 0f
+                }
+                .start()
+        } else {
+            allAppsBackdrop.visibility = View.GONE
+            allAppsDrawer.visibility = View.GONE
+        }
+    }
+
+    private fun refreshRecentAppsDock() {
+        val recents = prefs.getRecentAppPackages().toMutableList()
+        // Nếu chưa đủ 3 app gần nhất thì bổ sung từ các ô đang gán để thanh Dock luôn sinh động
+        for (i in 0 until 4) {
+            if (recents.size >= 3) break
+            val pkg = prefs.getPanePackage(i)
+            if (!pkg.isNullOrBlank() && !recents.contains(pkg)) recents.add(pkg)
+        }
+        val palette = prefs.currentPalette()
+        val transparent = prefs.dockTransparent
+        val slotBg = if (transparent) {
+            if (palette.isLight) Color.argb(95, 255, 255, 255) else Color.argb(66, 255, 255, 255)
+        } else {
+            palette.pillBg
+        }
+
+        for (i in 0 until 3) {
+            val pkg = recents.getOrNull(i)
+            recentAppSlots[i] = pkg
+            val btn = recentAppBtns[i]
+            btn.background = makeRoundedPill(slotBg, 8)
+            if (!pkg.isNullOrBlank()) {
+                val icon = AppLauncher.getAppIcon(this, pkg)
+                btn.clearColorFilter()
+                if (icon != null) {
+                    btn.setImageDrawable(icon)
+                    btn.alpha = 1.0f
+                } else {
+                    btn.setImageResource(R.drawable.ic_hb_apps)
+                    btn.setColorFilter(palette.textSecondary, PorterDuff.Mode.SRC_IN)
+                    btn.alpha = 0.65f
+                }
+            } else {
+                btn.setImageResource(R.drawable.ic_hb_plus)
+                btn.setColorFilter(palette.textSecondary, PorterDuff.Mode.SRC_IN)
+                btn.alpha = 0.45f
+            }
+        }
+    }
+
+    private fun onRecentDockAppClicked(slotIndex: Int) {
+        val pkg = recentAppSlots.getOrNull(slotIndex)
+        if (pkg.isNullOrBlank()) {
+            openAllAppsDrawer()
+            return
+        }
+        UiEffects.hapticTap(recentAppBtns[slotIndex], prefs.hapticFeedbackEnabled)
+        prefs.recordRecentApp(pkg)
+        // Tìm xem app đã có trong ô nào chưa; nếu chưa thì mở vào Ô 1
+        var targetPane = 0
+        val paneCount = activeLayoutMode().paneCount
+        for (i in 0 until paneCount) {
+            if (prefs.getPanePackage(i) == pkg) {
+                targetPane = i
+                break
+            }
+        }
+        prefs.setPanePackage(targetPane, pkg)
+        paneViews[targetPane].bindPackage(pkg)
+        refreshRecentAppsDock()
+        val rect = paneViews[targetPane].computeScreenRect()
+        AppLauncher.launchAppInBounds(this, pkg, rect, targetPane > 0, prefs.useFreeformBounds)
     }
 
     private fun applyInteractiveEffects() {
         val anim = prefs.animationsEnabled
         val haptic = prefs.hapticFeedbackEnabled
-        val list = listOf(
-            layoutIconBtn, micIconBtn, runAllIconBtn,
-            dndIconBtn, swapIconBtn, prevIconBtn, playPauseIconBtn, nextIconBtn,
-            lockIconBtn, settingsIconBtn
-        )
+        val list = ArrayList<View>().apply {
+            add(layoutIconBtn)
+            add(micIconBtn)
+            add(lockIconBtn)
+            add(settingsIconBtn)
+            add(homeIconBtn)
+            addAll(recentAppBtns)
+        }
         for (v in list) UiEffects.attachSpringTouch(v, anim, haptic)
     }
 
@@ -743,22 +1130,12 @@ class DashboardActivity : AppCompatActivity(), PaneCardView.Listener {
         return ImageView(this).apply {
             setImageResource(resId)
             scaleType = ImageView.ScaleType.CENTER_INSIDE
-            setPadding(dp(9), dp(9), dp(9), dp(9))
+            setPadding(dp(5), dp(5), dp(5), dp(5))
             setOnClickListener { onClick() }
         }
     }
 
-    private fun makeMiniMediaIcon(resId: Int, onClick: () -> Unit): ImageView {
-        return ImageView(this).apply {
-            setImageResource(resId)
-            scaleType = ImageView.ScaleType.CENTER_INSIDE
-            setPadding(dp(3), dp(5), dp(3), dp(5))
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f)
-            setOnClickListener { onClick() }
-        }
-    }
-
-    private fun makeRoundedPill(bg: Int, radiusDp: Int = 12): GradientDrawable {
+    private fun makeRoundedPill(bg: Int, radiusDp: Int = 9): GradientDrawable {
         return GradientDrawable().apply {
             setColor(bg)
             cornerRadius = dp(radiusDp).toFloat()
@@ -767,43 +1144,60 @@ class DashboardActivity : AppCompatActivity(), PaneCardView.Listener {
 
     private fun applyCurrentTheme() {
         val palette = prefs.currentPalette()
+        val transparent = prefs.dockTransparent
         rootFrame.setBackgroundColor(palette.bg)
-        workspaceFrame.setBackgroundColor(palette.bg)
-        dockContainer.setBackgroundColor(palette.dockBg)
+        workspaceFrame.setBackgroundColor(Color.TRANSPARENT)
 
-        clockText.setTextColor(palette.textSecondary)
+        // Thanh Dock trong suốt hoặc nền đậm theo cài đặt
+        val dockBgColor = if (transparent) {
+            if (palette.isLight) Color.argb(108, 240, 244, 250) else Color.argb(72, 8, 12, 22)
+        } else {
+            palette.dockBg
+        }
+        dockContainer.background = GradientDrawable().apply {
+            setColor(dockBgColor)
+            setStroke(
+                dp(1),
+                if (transparent) Color.argb(50, 255, 255, 255) else palette.border
+            )
+        }
+
+        clockText.setTextColor(palette.textPrimary)
         gpsUnitText.setTextColor(palette.textSecondary)
         tripTimerText.setTextColor(palette.textSecondary)
         updateSpeedDisplay()
         updateBatteryTempDisplay()
 
-        layoutIconBtn.background = makeRoundedPill(palette.accent, 13)
+        val pillNeutral = if (transparent) {
+            if (palette.isLight) Color.argb(120, 255, 255, 255) else Color.argb(68, 255, 255, 255)
+        } else {
+            palette.pillBg
+        }
+
+        layoutIconBtn.background = makeRoundedPill(
+            if (transparent) Color.argb(196, Color.red(palette.accent), Color.green(palette.accent), Color.blue(palette.accent))
+            else palette.accent,
+            9
+        )
         layoutIconBtn.setColorFilter(Color.WHITE, PorterDuff.Mode.SRC_IN)
 
-        val secondaryBtns = listOf(micIconBtn, runAllIconBtn, swapIconBtn, settingsIconBtn)
-        for (btn in secondaryBtns) {
-            btn.background = makeRoundedPill(palette.pillBg, 13)
-            btn.setColorFilter(palette.textPrimary, PorterDuff.Mode.SRC_IN)
-        }
-        runAllIconBtn.setColorFilter(palette.accentGreen, PorterDuff.Mode.SRC_IN)
-        micIconBtn.setColorFilter(palette.accent, PorterDuff.Mode.SRC_IN)
-
-        val dndOn = DrivingToolsHelper.isDndActive(this)
-        dndIconBtn.background = makeRoundedPill(if (dndOn) Color.parseColor("#6366F1") else palette.pillBg, 13)
-        dndIconBtn.setColorFilter(if (dndOn) Color.WHITE else palette.textPrimary, PorterDuff.Mode.SRC_IN)
+        micIconBtn.background = makeRoundedPill(pillNeutral, 9)
+        micIconBtn.setColorFilter(if (transparent && !palette.isLight) Color.parseColor("#60A5FA") else palette.accent, PorterDuff.Mode.SRC_IN)
 
         lockIconBtn.setImageResource(if (prefs.layoutLocked) R.drawable.ic_hb_lock else R.drawable.ic_hb_unlock)
         lockIconBtn.background = makeRoundedPill(
-            if (prefs.layoutLocked) Color.parseColor("#D97706") else palette.pillBg,
-            13
+            if (prefs.layoutLocked) Color.parseColor("#D97706") else pillNeutral,
+            9
         )
         lockIconBtn.setColorFilter(if (prefs.layoutLocked) Color.WHITE else palette.textPrimary, PorterDuff.Mode.SRC_IN)
 
-        mediaGroup.background = makeRoundedPill(palette.pillBg, 13)
-        prevIconBtn.setColorFilter(palette.textPrimary, PorterDuff.Mode.SRC_IN)
-        playPauseIconBtn.setColorFilter(palette.accent, PorterDuff.Mode.SRC_IN)
-        nextIconBtn.setColorFilter(palette.textPrimary, PorterDuff.Mode.SRC_IN)
+        settingsIconBtn.background = makeRoundedPill(pillNeutral, 9)
+        settingsIconBtn.setColorFilter(palette.textPrimary, PorterDuff.Mode.SRC_IN)
 
+        homeIconBtn.background = makeRoundedPill(pillNeutral, 9)
+        homeIconBtn.setColorFilter(palette.textPrimary, PorterDuff.Mode.SRC_IN)
+
+        refreshRecentAppsDock()
         for (pane in paneViews) pane.applyPalette(palette)
     }
 
@@ -828,11 +1222,17 @@ class DashboardActivity : AppCompatActivity(), PaneCardView.Listener {
         val totalH = rootFrame.height
         if (totalW < 50 || totalH < 50) return
 
-        val dockThickness = scaledDp(74)
-        val dockBottomH = scaledDp(62)
+        val showDock = prefs.showDockBar
+        dockContainer.visibility = if (showDock) View.VISIBLE else View.GONE
+
+        // Kích thước Dock siêu gọn 3/5 (44dp dọc / 38dp ngang — đồng bộ iOS v1.6.26)
+        val dockThickness = if (showDock) scaledDp(44) else 0
+        val dockBottomH = if (showDock) scaledDp(38) else 0
         val dockPos = prefs.dockPosition
         val isHorizontalDock = (dockPos == DockPosition.BOTTOM)
         dockContainer.orientation = if (isHorizontalDock) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
+        recentAppsContainer.orientation = if (isHorizontalDock) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
+        bottomDockGroup.orientation = if (isHorizontalDock) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
 
         val dockLp = FrameLayout.LayoutParams(
             if (isHorizontalDock) totalW else dockThickness,
@@ -840,7 +1240,7 @@ class DashboardActivity : AppCompatActivity(), PaneCardView.Listener {
         )
         val contentW = if (isHorizontalDock) totalW else (totalW - dockThickness)
         val contentH = if (isHorizontalDock) (totalH - dockBottomH) else totalH
-        val contentLeft = if (dockPos == DockPosition.LEFT) dockThickness else 0
+        val contentLeft = if (showDock && dockPos == DockPosition.LEFT) dockThickness else 0
 
         when (dockPos) {
             DockPosition.LEFT -> dockLp.gravity = Gravity.START or Gravity.TOP
@@ -850,32 +1250,57 @@ class DashboardActivity : AppCompatActivity(), PaneCardView.Listener {
 
         dockContainer.layoutParams = dockLp
 
-        val wsLp = FrameLayout.LayoutParams(contentW, contentH.coerceAtLeast(50)).apply {
+        val wsLp = FrameLayout.LayoutParams(contentW.coerceAtLeast(50), contentH.coerceAtLeast(50)).apply {
             leftMargin = contentLeft
             topMargin = 0
         }
         workspaceFrame.layoutParams = wsLp
 
-        mediaGroup.visibility = if (prefs.showMediaControls) View.VISIBLE else View.GONE
+        // Cập nhật hiển thị từng thành phần trên Dock theo Cài đặt
+        clusterBox.visibility = if (prefs.showClockAndBattery) View.VISIBLE else View.GONE
+        recentAppsContainer.visibility = if (prefs.showMediaControls) View.VISIBLE else View.GONE
+        micIconBtn.visibility = if (prefs.showVoiceButton) View.VISIBLE else View.GONE
+        lockIconBtn.visibility = if (prefs.showLockButton) View.VISIBLE else View.GONE
         ramBadge.visibility = if (prefs.isLowRamActive) View.VISIBLE else View.GONE
 
+        val btnSize = scaledDp(30)
+        val recentBtnSize = scaledDp(28)
         val gap = dp(3)
-        for (i in 0 until dockContainer.childCount) {
-            val child = dockContainer.getChildAt(i)
-            if (child.visibility == View.GONE) continue
-            val weight = if (child == clusterBox) 1.75f else 1f
-            val lp = if (isHorizontalDock) {
-                LinearLayout.LayoutParams(0, scaledDp(44), weight).apply {
+
+        if (isHorizontalDock) {
+            clusterBox.layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.MATCH_PARENT).apply {
+                marginEnd = dp(4)
+            }
+            recentAppsContainer.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f)
+            bottomDockGroup.layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.MATCH_PARENT)
+            for (btn in recentAppBtns) {
+                btn.layoutParams = LinearLayout.LayoutParams(recentBtnSize, recentBtnSize).apply {
                     marginStart = gap
                     marginEnd = gap
                 }
-            } else {
-                LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, weight).apply {
+            }
+            for (btn in listOf(layoutIconBtn, micIconBtn, lockIconBtn, settingsIconBtn, homeIconBtn)) {
+                btn.layoutParams = LinearLayout.LayoutParams(btnSize, btnSize).apply {
+                    marginStart = gap
+                }
+            }
+        } else {
+            clusterBox.layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = dp(4)
+            }
+            recentAppsContainer.layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f)
+            bottomDockGroup.layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+            for (btn in recentAppBtns) {
+                btn.layoutParams = LinearLayout.LayoutParams(recentBtnSize, recentBtnSize).apply {
                     topMargin = gap
                     bottomMargin = gap
                 }
             }
-            child.layoutParams = lp
+            for (btn in listOf(layoutIconBtn, micIconBtn, lockIconBtn, settingsIconBtn, homeIconBtn)) {
+                btn.layoutParams = LinearLayout.LayoutParams(btnSize, btnSize).apply {
+                    topMargin = gap
+                }
+            }
         }
 
         val mode = activeLayoutMode()
@@ -922,18 +1347,24 @@ class DashboardActivity : AppCompatActivity(), PaneCardView.Listener {
                 topMargin = dr.top
             }
             dividerGrip.layoutParams = FrameLayout.LayoutParams(
-                if (dividerIsVertical) dp(4) else dp(44),
-                if (dividerIsVertical) dp(44) else dp(4),
+                if (dividerIsVertical) dp(4) else dp(40),
+                if (dividerIsVertical) dp(40) else dp(4),
                 Gravity.CENTER
             )
             dividerHandle.bringToFront()
         } else {
             dividerHandle.visibility = View.GONE
         }
+        dividerPreviewGuide.bringToFront()
         nowPlayingPill.bringToFront()
         hudPillView.bringToFront()
     }
 
+    /**
+     * Kéo thanh chia 2 pha siêu nhẹ (60 FPS trên mọi máy yếu):
+     * - Khi đang kéo: chỉ di chuyển thanh dẫn hướng vàng kim + hiện % HUD, không relayout toàn màn hình.
+     * - Khi thả tay: áp dụng tỷ lệ chia 1 lần duy nhất.
+     */
     private fun handleDividerTouch(event: MotionEvent): Boolean {
         if (prefs.layoutLocked) return false
         val wsW = workspaceFrame.width.toFloat().coerceAtLeast(1f)
@@ -942,31 +1373,64 @@ class DashboardActivity : AppCompatActivity(), PaneCardView.Listener {
         workspaceFrame.getLocationOnScreen(wsLoc)
 
         when (event.actionMasked) {
-            MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE -> {
-                if (event.actionMasked == MotionEvent.ACTION_DOWN) {
-                    UiEffects.hapticTap(dividerHandle, prefs.hapticFeedbackEnabled)
-                    (dividerGrip.background as? GradientDrawable)?.setColor(Color.parseColor("#2563EB"))
-                }
+            MotionEvent.ACTION_DOWN -> {
+                dividerDragging = true
+                pendingDividerRatio = prefs.primarySplitRatio
+                UiEffects.hapticTap(dividerHandle, prefs.hapticFeedbackEnabled)
+                (dividerGrip.background as? GradientDrawable)?.setColor(Color.parseColor("#D4AF37"))
+                updateDividerPreviewGuide(pendingDividerRatio, wsW.toInt(), wsH.toInt())
+                dividerPreviewGuide.visibility = View.VISIBLE
+                dividerPreviewGuide.bringToFront()
+                return true
+            }
+            MotionEvent.ACTION_MOVE -> {
                 val ratio = if (dividerIsVertical) {
                     (event.rawX - wsLoc[0]) / wsW
                 } else {
                     (event.rawY - wsLoc[1]) / wsH
                 }.coerceIn(0.22f, 0.78f)
-
-                prefs.primarySplitRatio = ratio
+                pendingDividerRatio = ratio
+                updateDividerPreviewGuide(ratio, wsW.toInt(), wsH.toInt())
                 val pctA = (ratio * 100f).roundToInt()
                 val pctB = 100 - pctA
                 showHudPill(if (dividerIsVertical) "$pctA%  |  $pctB%" else "$pctA%  /  $pctB%")
-                layoutDashboard(animatePanes = false)
                 return true
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                (dividerGrip.background as? GradientDrawable)?.setColor(Color.parseColor("#64748B"))
+                dividerDragging = false
+                dividerPreviewGuide.visibility = View.GONE
+                (dividerGrip.background as? GradientDrawable)?.setColor(Color.parseColor("#94A3B8"))
+                prefs.primarySplitRatio = pendingDividerRatio
+                layoutDashboard(animatePanes = false)
                 prefs.recordCurrentAsRecentSetup()
                 return true
             }
         }
         return false
+    }
+
+    private fun updateDividerPreviewGuide(ratio: Float, wsW: Int, wsH: Int) {
+        val pad = dp(8)
+        val lineThick = dp(4)
+        if (dividerIsVertical) {
+            val x = (wsW * ratio).toInt().coerceIn(pad, (wsW - pad - lineThick).coerceAtLeast(pad))
+            dividerPreviewGuide.layoutParams = FrameLayout.LayoutParams(
+                lineThick,
+                (wsH - pad * 2).coerceAtLeast(20)
+            ).apply {
+                leftMargin = x
+                topMargin = pad
+            }
+        } else {
+            val y = (wsH * ratio).toInt().coerceIn(pad, (wsH - pad - lineThick).coerceAtLeast(pad))
+            dividerPreviewGuide.layoutParams = FrameLayout.LayoutParams(
+                (wsW - pad * 2).coerceAtLeast(20),
+                lineThick
+            ).apply {
+                leftMargin = pad
+                topMargin = y
+            }
+        }
     }
 
     private fun showParkingAndTripDialog() {
@@ -1020,7 +1484,6 @@ class DashboardActivity : AppCompatActivity(), PaneCardView.Listener {
 
         lateinit var dialog: AlertDialog
 
-        // 1. Phần Setup chia màn hình gần nhất
         if (recentSetups.isNotEmpty()) {
             container.addView(TextView(this).apply {
                 text = "SETUP CHIA MÀN HÌNH GẦN NHẤT"
@@ -1057,6 +1520,7 @@ class DashboardActivity : AppCompatActivity(), PaneCardView.Listener {
                         prefs.applyRecentSetup(setup)
                         expandedFromLayout = null
                         refreshPanesData()
+                        refreshRecentAppsDock()
                         layoutDashboard(animatePanes = true)
                         showHudPill("Đã khôi phục setup gần nhất")
                         dialog.dismiss()
@@ -1083,7 +1547,6 @@ class DashboardActivity : AppCompatActivity(), PaneCardView.Listener {
             }
         }
 
-        // 2. Danh sách 6 kiểu chia màn hình gọn gàng
         container.addView(TextView(this).apply {
             text = if (prefs.isLowRamActive) "KIỂU CHIA MÀN HÌNH (LITE ≤ $maxPanes Ô)" else "CHỌN KIỂU CHIA MÀN HÌNH (6 KIỂU)"
             setTextColor(palette.textSecondary)
@@ -1141,6 +1604,7 @@ class DashboardActivity : AppCompatActivity(), PaneCardView.Listener {
         var launchedAny = false
         for (i in 0 until count) {
             val pkg = prefs.getPanePackage(i) ?: continue
+            prefs.recordRecentApp(pkg)
             val rect = paneViews[i].computeScreenRect()
             rootFrame.postDelayed({
                 AppLauncher.launchAppInBounds(
@@ -1153,8 +1617,9 @@ class DashboardActivity : AppCompatActivity(), PaneCardView.Listener {
             }, i * 260L)
             launchedAny = true
         }
+        refreshRecentAppsDock()
         if (!launchedAny) {
-            Toast.makeText(this, "Hãy chạm '+' trên các ô để thêm ứng dụng trước", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "Hãy chạm '+' trên các ô hoặc vuốt phải sang trái để thêm ứng dụng", Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -1182,17 +1647,19 @@ class DashboardActivity : AppCompatActivity(), PaneCardView.Listener {
             setBackgroundColor(palette.surface)
         }
         val dialog = AlertDialog.Builder(this)
-            .setTitle("Chọn ứng dụng cho Ô ${paneIndex + 1}")
+            .setTitle("Chọn ứng dụng cho Ô ${paneIndex + 1} (${apps.size} app)")
             .setView(grid)
-            .setNeutralButton("Thêm app khác") { _, _ -> startActivity(Intent(this, AppSelectorActivity::class.java)) }
+            .setNeutralButton("Lọc danh sách") { _, _ -> startActivity(Intent(this, AppSelectorActivity::class.java)) }
             .setNegativeButton("Đóng", null)
             .create()
         grid.adapter = QuickAppGridAdapter(apps, palette)
         grid.setOnItemClickListener { _, _, position, _ ->
             val picked = apps[position]
             prefs.setPanePackage(paneIndex, picked.packageName)
+            prefs.recordRecentApp(picked.packageName)
             prefs.recordCurrentAsRecentSetup()
             paneViews[paneIndex].bindPackage(picked.packageName)
+            refreshRecentAppsDock()
             dialog.dismiss()
         }
         dialog.show()
@@ -1200,6 +1667,8 @@ class DashboardActivity : AppCompatActivity(), PaneCardView.Listener {
 
     override fun onLaunchAppRequested(paneIndex: Int, packageName: String, screenBounds: Rect) {
         UiEffects.hapticTap(paneViews[paneIndex], prefs.hapticFeedbackEnabled)
+        prefs.recordRecentApp(packageName)
+        refreshRecentAppsDock()
         AppLauncher.launchAppInBounds(this, packageName, screenBounds, paneIndex > 0, prefs.useFreeformBounds)
     }
 
@@ -1249,7 +1718,7 @@ class DashboardActivity : AppCompatActivity(), PaneCardView.Listener {
                 }
                 addView(ImageView(this@DashboardActivity).apply {
                     id = 1001
-                    layoutParams = LinearLayout.LayoutParams(dp(44), dp(44))
+                    layoutParams = LinearLayout.LayoutParams(dp(42), dp(42))
                 })
                 addView(TextView(this@DashboardActivity).apply {
                     id = 1002

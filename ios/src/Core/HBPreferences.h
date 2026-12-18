@@ -48,6 +48,7 @@ extern NSNotificationName const HBPreferencesDidChangeNotification;
 @property (nonatomic, assign) BOOL autoParkingPinEnabled;
 @property (nonatomic, assign) BOOL antiFreezeWatchdog;
 @property (nonatomic, assign) BOOL showSplashScreen;
+@property (nonatomic, assign) double splashDurationSeconds;
 @property (nonatomic, assign) BOOL swipeRightAllAppsEnabled;
 @property (nonatomic, assign) BOOL showDockBar;
 @property (nonatomic, assign) BOOL showClockAndBattery;

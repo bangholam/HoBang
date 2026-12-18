@@ -123,7 +123,7 @@ static void HBPreferencesDarwinCallback(CFNotificationCenterRef center,
     _maxActivePanes = MIN(4, MAX(1, [[self val:kHBPrefMaxActivePanes inDict:dict def:@(defMax)] integerValue]));
     _showPaneHeaders = [[self val:kHBPrefShowPaneHeaders inDict:dict def:@YES] boolValue];
     _dockPosition = (HBDockPosition)[[self val:kHBPrefDockPosition inDict:dict def:@(HBDockPositionLeft)] integerValue];
-    _allowAllAppsOnCarPlay = [[self val:kHBPrefAllowAllCarPlay inDict:dict def:@NO] boolValue];
+    _allowAllAppsOnCarPlay = [[self val:kHBPrefAllowAllCarPlay inDict:dict def:@YES] boolValue];
     _themeMode = (HBThemeMode)[[self val:kHBPrefThemeMode inDict:dict def:@(HBThemeModeAuto)] integerValue];
     _uiScaleSize = (HBUiScaleSize)[[self val:kHBPrefUiScale inDict:dict def:@(HBUiScaleStandard)] integerValue];
     _layoutLocked = [[self val:kHBPrefLayoutLocked inDict:dict def:@NO] boolValue];
@@ -135,6 +135,7 @@ static void HBPreferencesDarwinCallback(CFNotificationCenterRef center,
     _autoParkingPinEnabled = [[self val:kHBPrefAutoParkingPin inDict:dict def:@YES] boolValue];
     _antiFreezeWatchdog = [[self val:kHBPrefAntiFreeze inDict:dict def:@YES] boolValue];
     _showSplashScreen = [[self val:kHBPrefShowSplash inDict:dict def:@YES] boolValue];
+    _splashDurationSeconds = MIN(8.0, MAX(1.5, [[self val:kHBPrefSplashDuration inDict:dict def:@(3.5)] doubleValue]));
     _swipeRightAllAppsEnabled = [[self val:kHBPrefSwipeRightApps inDict:dict def:@YES] boolValue];
     _showDockBar = [[self val:kHBPrefShowDockBar inDict:dict def:@YES] boolValue];
     _showClockAndBattery = [[self val:kHBPrefShowClockBattery inDict:dict def:@YES] boolValue];
@@ -198,6 +199,7 @@ static void HBPreferencesDarwinCallback(CFNotificationCenterRef center,
     dict[kHBPrefAutoParkingPin] = @(_autoParkingPinEnabled);
     dict[kHBPrefAntiFreeze] = @(_antiFreezeWatchdog);
     dict[kHBPrefShowSplash] = @(_showSplashScreen);
+    dict[kHBPrefSplashDuration] = @(_splashDurationSeconds);
     dict[kHBPrefSwipeRightApps] = @(_swipeRightAllAppsEnabled);
     dict[kHBPrefShowDockBar] = @(_showDockBar);
     dict[kHBPrefShowClockBattery] = @(_showClockAndBattery);

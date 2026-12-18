@@ -19,6 +19,7 @@ static void HBUnblankDisplayServicesIfAvailable(void) {
 
 @interface HBHostedScene ()
 @property (nonatomic, assign) CGRect lastVirtualFrame;
+@property (nonatomic, assign) UIInterfaceOrientation appliedOrientation;
 @end
 
 @implementation HBHostedScene
@@ -176,8 +177,9 @@ static void HBUnblankDisplayServicesIfAvailable(void) {
         Class execCtxCls = objc_getClass("FBMutableProcessExecutionContext") ?: objc_getClass("FBSMutableProcessExecutionContext");
         if (!txCls || !paramsCls || !specCls) return NO;
 
-        // 1. Lấy đúng sceneID chính của app (để mọi app single-window render trực tiếp trên scene này)
+        // 1. Lấy đúng sceneID / FBSSceneIdentity chuẩn của app
         NSString *sceneID = [NSString stringWithFormat:@"sceneID:%@-default", bundleID];
+        id sbSceneIdentity = nil;
         @try {
             Class coordCls = objc_getClass("SBSceneManagerCoordinator");
             Class appCtrlCls = objc_getClass("SBApplicationController");
@@ -190,9 +192,12 @@ static void HBUnblankDisplayServicesIfAvailable(void) {
                 SEL idSel = NSSelectorFromString(@"_sceneIdentityForApplication:createPrimaryIfRequired:");
                 if (sbApp && dsm && [dsm respondsToSelector:idSel]) {
                     id ident = ((id (*)(id, SEL, id, BOOL))objc_msgSend)(dsm, idSel, sbApp, YES);
-                    if (ident && [ident respondsToSelector:@selector(identifier)]) {
-                        NSString *s = ((id (*)(id, SEL))objc_msgSend)(ident, @selector(identifier));
-                        if ([s isKindOfClass:[NSString class]] && s.length > 0) sceneID = s;
+                    if (ident) {
+                        sbSceneIdentity = ident;
+                        if ([ident respondsToSelector:@selector(identifier)]) {
+                            NSString *s = ((id (*)(id, SEL))objc_msgSend)(ident, @selector(identifier));
+                            if ([s isKindOfClass:[NSString class]] && s.length > 0) sceneID = s;
+                        }
                     }
                 }
             }
@@ -275,10 +280,27 @@ static void HBUnblankDisplayServicesIfAvailable(void) {
         if (!tx) return NO;
 
         id transCtx = transCtxCls ? [[transCtxCls alloc] init] : nil;
-        SEL updSel = NSSelectorFromString(@"updateSceneWithIdentifier:parameters:transitionContext:");
-        if ([tx respondsToSelector:updSel]) {
-            ((void (*)(id, SEL, id, id, id))objc_msgSend)(tx, updSel, sceneID, params, transCtx);
+        BOOL addedScene = NO;
+        SEL updIdentitySel = NSSelectorFromString(@"updateSceneWithIdentity:parameters:transitionContext:");
+        SEL updIdentifierSel = NSSelectorFromString(@"updateSceneWithIdentifier:parameters:transitionContext:");
+        if ([tx respondsToSelector:updIdentitySel]) {
+            id fbsIdentity = sbSceneIdentity;
+            if (!fbsIdentity) {
+                Class idCls = objc_getClass("FBSSceneIdentity");
+                if (idCls && [idCls respondsToSelector:NSSelectorFromString(@"identityForIdentifier:")]) {
+                    fbsIdentity = ((id (*)(id, SEL, id))objc_msgSend)(idCls, NSSelectorFromString(@"identityForIdentifier:"), sceneID);
+                }
+            }
+            if (fbsIdentity) {
+                ((void (*)(id, SEL, id, id, id))objc_msgSend)(tx, updIdentitySel, fbsIdentity, params, transCtx);
+                addedScene = YES;
+            }
         }
+        if (!addedScene && [tx respondsToSelector:updIdentifierSel]) {
+            ((void (*)(id, SEL, id, id, id))objc_msgSend)(tx, updIdentifierSel, sceneID, params, transCtx);
+            addedScene = YES;
+        }
+        if (!addedScene) return NO;
         if ([tx respondsToSelector:NSSelectorFromString(@"setWaitsForSceneCommits:")]) {
             ((void (*)(id, SEL, BOOL))objc_msgSend)(tx, NSSelectorFromString(@"setWaitsForSceneCommits:"), YES);
         }
@@ -438,17 +460,33 @@ static void HBUnblankDisplayServicesIfAvailable(void) {
     return MAX(0.35, MIN(1.0, autoFit * u));
 }
 
+- (UIInterfaceOrientation)desiredOrientationForScene:(FBScene *)scene {
+    if (!scene) return UIInterfaceOrientationPortrait;
+    @try {
+        id cs = [scene respondsToSelector:NSSelectorFromString(@"clientSettings")]
+            ? ((id (*)(id, SEL))objc_msgSend)(scene, NSSelectorFromString(@"clientSettings"))
+            : nil;
+        if (cs && [cs respondsToSelector:@selector(interfaceOrientation)]) {
+            UIInterfaceOrientation co = ((UIInterfaceOrientation (*)(id, SEL))objc_msgSend)(cs, @selector(interfaceOrientation));
+            if (co == UIInterfaceOrientationLandscapeLeft || co == UIInterfaceOrientationLandscapeRight) {
+                return co;
+            }
+        }
+    } @catch (NSException *e) {}
+    return UIInterfaceOrientationPortrait;
+}
+
 - (void)startKeepAliveTimerIfNeeded {
-    // Chỉ bật timer giữ foreground khi đang hiển thị từ 2 ô trở lên và không ở trạng thái nghỉ
-    if (self.keepAliveTimer || self.scenesPaused || self.hostedScenes.count < 2) return;
+    // Theo dõi nhẹ 0.55s để phản hồi tức thì khi YouTube / app video bấm phóng to ngang (Landscape) + giữ 2 ô cùng chạy
+    if (self.keepAliveTimer || self.scenesPaused || self.hostedScenes.count == 0) return;
     __weak typeof(self) weakSelf = self;
-    self.keepAliveTimer = [NSTimer scheduledTimerWithTimeInterval:1.5 repeats:YES block:^(NSTimer *timer) {
+    self.keepAliveTimer = [NSTimer scheduledTimerWithTimeInterval:0.55 repeats:YES block:^(NSTimer *timer) {
         [weakSelf enforceAllHostedScenesForegroundAndAligned];
     }];
 }
 
 - (void)stopKeepAliveTimerIfIdle {
-    if ((self.scenesPaused || self.hostedScenes.count < 2) && self.keepAliveTimer) {
+    if ((self.scenesPaused || self.hostedScenes.count == 0) && self.keepAliveTimer) {
         [self.keepAliveTimer invalidate];
         self.keepAliveTimer = nil;
     }
@@ -463,7 +501,7 @@ static void HBUnblankDisplayServicesIfAvailable(void) {
         for (HBHostedScene *rec in [self.hostedScenes.allValues copy]) {
             if (!rec.scene) continue;
             CGRect vf = (rec.lastVirtualFrame.size.width >= 100.0) ? rec.lastVirtualFrame : (mainCfg ? mainCfg.bounds : [UIScreen mainScreen].bounds);
-            [self applySceneSettings:rec.scene frame:vf displayConfig:mainCfg foreground:NO];
+            [self applySceneSettings:rec.scene frame:vf orientation:UIInterfaceOrientationPortrait displayConfig:mainCfg foreground:NO];
         }
     } else {
         [self enforceAllHostedScenesForegroundAndAligned];
@@ -484,48 +522,86 @@ static void HBUnblankDisplayServicesIfAvailable(void) {
             FBSSceneSettings *cur = rec.scene.settings;
             CGRect targetVF = rec.lastVirtualFrame;
             if (targetVF.size.width < 100.0 || targetVF.size.height < 100.0) continue;
+
+            // Tự nhận diện khi YouTube / app video bấm nút phóng to (clientSettings đổi sang Landscape)
+            UIInterfaceOrientation desiredOrient = [self desiredOrientationForScene:rec.scene];
+            BOOL wasLandscape = UIInterfaceOrientationIsLandscape(rec.appliedOrientation);
+            BOOL nowLandscape = UIInterfaceOrientationIsLandscape(desiredOrient);
+
+            if (nowLandscape != wasLandscape) {
+                rec.appliedOrientation = desiredOrient;
+                if (self.onAppRequestedLandscapeFullscreen && rec.bundleIdentifier.length > 0) {
+                    NSString *bidCopy = [rec.bundleIdentifier copy];
+                    dispatch_async(dispatch_get_main_queue(), ^{
+                        if (self.onAppRequestedLandscapeFullscreen) {
+                            self.onAppRequestedLandscapeFullscreen(bidCopy, nowLandscape);
+                        }
+                    });
+                }
+            }
+
+            // Tính kích thước mong đợi trong tọa độ Portrait của FrontBoard
+            CGFloat expW = nowLandscape ? targetVF.size.height : targetVF.size.width;
+            CGFloat expH = nowLandscape ? targetVF.size.width : targetVF.size.height;
+
             BOOL needsUpdate = NO;
             if (!cur.isForeground || cur.isBackgrounded) needsUpdate = YES;
-            if (fabs(cur.frame.size.width - targetVF.size.width) > 4.0 ||
-                fabs(cur.frame.size.height - targetVF.size.height) > 4.0) {
+            if (cur.interfaceOrientation != desiredOrient) needsUpdate = YES;
+            if (fabs(cur.frame.size.width - expW) > 4.0 || fabs(cur.frame.size.height - expH) > 4.0) {
                 needsUpdate = YES;
             }
             if (needsUpdate) {
-                [self applySceneSettings:rec.scene frame:targetVF displayConfig:mainCfg foreground:YES];
+                rec.appliedOrientation = desiredOrient;
+                [self applySceneSettings:rec.scene frame:targetVF orientation:desiredOrient displayConfig:mainCfg foreground:YES];
             }
             if (rec.hostedView && rec.hostedView.superview) {
-                [self alignHostedView:rec.hostedView virtualFrame:targetVF containerSize:rec.hostedView.superview.bounds.size];
+                [self alignHostedView:rec.hostedView virtualFrame:targetVF orientation:desiredOrient containerSize:rec.hostedView.superview.bounds.size];
             }
         } @catch (NSException *e) {}
     }
 }
 
-- (void)alignHostedView:(UIView *)presView virtualFrame:(CGRect)vf containerSize:(CGSize)cSize {
+- (void)alignHostedView:(UIView *)presView virtualFrame:(CGRect)vf orientation:(UIInterfaceOrientation)orientation containerSize:(CGSize)cSize {
     if (!presView || cSize.width < 10.0 || cSize.height < 10.0 || vf.size.width < 10.0 || vf.size.height < 10.0) return;
     CGFloat sx = cSize.width / vf.size.width;
     CGFloat sy = cSize.height / vf.size.height;
     presView.transform = CGAffineTransformIdentity;
     presView.layer.anchorPoint = CGPointMake(0.5, 0.5);
-    presView.bounds = CGRectMake(0, 0, vf.size.width, vf.size.height);
     presView.center = CGPointMake(cSize.width * 0.5, cSize.height * 0.5);
-    presView.transform = CGAffineTransformMakeScale(sx, sy);
+
+    if (orientation == UIInterfaceOrientationLandscapeRight) {
+        // FrontBoard xuất buffer dọc (vf.height x vf.width) với nội dung xoay +90° -> xoay ngược -90° + scale kín 100% khung ngang!
+        presView.bounds = CGRectMake(0, 0, vf.size.height, vf.size.width);
+        presView.transform = CGAffineTransformConcat(CGAffineTransformMakeRotation(-M_PI_2), CGAffineTransformMakeScale(sx, sy));
+    } else if (orientation == UIInterfaceOrientationLandscapeLeft) {
+        presView.bounds = CGRectMake(0, 0, vf.size.height, vf.size.width);
+        presView.transform = CGAffineTransformConcat(CGAffineTransformMakeRotation(M_PI_2), CGAffineTransformMakeScale(sx, sy));
+    } else {
+        presView.bounds = CGRectMake(0, 0, vf.size.width, vf.size.height);
+        presView.transform = CGAffineTransformMakeScale(sx, sy);
+    }
     presView.userInteractionEnabled = YES;
 }
 
 - (void)applySceneSettings:(FBScene *)scene
                      frame:(CGRect)frame
+               orientation:(UIInterfaceOrientation)orientation
              displayConfig:(nullable FBSDisplayConfiguration *)displayConfig
                 foreground:(BOOL)foreground {
     if (!scene) return;
-    CGRect norm = CGRectMake(0, 0, MAX(120.0, floor(frame.size.width)), MAX(120.0, floor(frame.size.height)));
+    UIInterfaceOrientation safeOrient = (orientation == UIInterfaceOrientationLandscapeLeft || orientation == UIInterfaceOrientationLandscapeRight)
+        ? orientation : UIInterfaceOrientationPortrait;
+    BOOL isLand = UIInterfaceOrientationIsLandscape(safeOrient);
+    // Trong FrontBoard, settings.frame LUÔN dùng tọa độ dọc (width/height đảo nhau khi xoay ngang Landscape!)
+    CGRect norm = isLand
+        ? CGRectMake(0, 0, MAX(120.0, floor(frame.size.height)), MAX(120.0, floor(frame.size.width)))
+        : CGRectMake(0, 0, MAX(120.0, floor(frame.size.width)), MAX(120.0, floor(frame.size.height)));
 
     void (^mutate)(FBSMutableSceneSettings *) = ^(FBSMutableSceneSettings *settings) {
         if (!settings) return;
         @try {
-            // QUAN TRỌNG: Luôn giữ interfaceOrientation = Portrait (1) trên mainDisplayConfig
-            // để FrontBoard KHÔNG hoán đổi trục ngang/dọc hay làm lệch tọa độ cảm ứng của app!
             if ([settings respondsToSelector:@selector(setFrame:)]) settings.frame = norm;
-            if ([settings respondsToSelector:@selector(setInterfaceOrientation:)]) settings.interfaceOrientation = UIInterfaceOrientationPortrait;
+            if ([settings respondsToSelector:@selector(setInterfaceOrientation:)]) settings.interfaceOrientation = safeOrient;
             if ([settings respondsToSelector:@selector(setForeground:)]) settings.foreground = foreground;
             if ([settings respondsToSelector:@selector(setBackgrounded:)]) settings.backgrounded = !foreground;
             if (displayConfig && [settings respondsToSelector:@selector(setDisplayConfiguration:)]) {
@@ -629,8 +705,9 @@ static void HBUnblankDisplayServicesIfAvailable(void) {
 
     // QUAN TRỌNG: Giữ displayConfiguration ở mainConfiguration để mọi app iPhone (YouTube, Maps, Zalo, EQEverywhere...)
     // render trực tiếp 60 FPS vào UIWindowScene rồi tự căn khít vào ô trên màn hình CarPlay!
+    UIInterfaceOrientation orient = [self desiredOrientationForScene:scene];
     FBSDisplayConfiguration *mainCfg = [self mainDisplayConfig];
-    [self applySceneSettings:scene frame:virtualFrame displayConfig:mainCfg foreground:YES];
+    [self applySceneSettings:scene frame:virtualFrame orientation:orient displayConfig:mainCfg foreground:YES];
 
     UIView *presView = nil;
     id<UIScenePresenter> presenter = nil;
@@ -673,7 +750,7 @@ static void HBUnblankDisplayServicesIfAvailable(void) {
 
     for (UIView *sub in containerView.subviews) [sub removeFromSuperview];
     containerView.clipsToBounds = YES;
-    [self alignHostedView:presView virtualFrame:virtualFrame containerSize:CGSizeMake(cw, ch)];
+    [self alignHostedView:presView virtualFrame:virtualFrame orientation:orient containerSize:CGSizeMake(cw, ch)];
     [containerView addSubview:presView];
 
     HBHostedScene *rec = [[HBHostedScene alloc] init];
@@ -685,6 +762,7 @@ static void HBUnblankDisplayServicesIfAvailable(void) {
     rec.lastAppliedFrame = CGRectMake(0, 0, cw, ch);
     rec.lastAppliedScale = scale;
     rec.lastVirtualFrame = virtualFrame;
+    rec.appliedOrientation = orient;
     self.hostedScenes[bundleID] = rec;
 
     [self startKeepAliveTimerIfNeeded];
@@ -711,9 +789,11 @@ static void HBUnblankDisplayServicesIfAvailable(void) {
     CGFloat effScale = [self effectiveScaleForContainerSize:targetFrame.size userScale:clampedUser];
     CGRect vf = CGRectMake(0, 0, MAX(320.0, floor(targetFrame.size.width / effScale)), MAX(320.0, floor(targetFrame.size.height / effScale)));
     rec.lastVirtualFrame = vf;
-    [self applySceneSettings:rec.scene frame:vf displayConfig:[self mainDisplayConfig] foreground:YES];
+    UIInterfaceOrientation orient = [self desiredOrientationForScene:rec.scene];
+    rec.appliedOrientation = orient;
+    [self applySceneSettings:rec.scene frame:vf orientation:orient displayConfig:[self mainDisplayConfig] foreground:YES];
     if (rec.hostedView) {
-        [self alignHostedView:rec.hostedView virtualFrame:vf containerSize:targetFrame.size];
+        [self alignHostedView:rec.hostedView virtualFrame:vf orientation:orient containerSize:targetFrame.size];
     }
 }
 
@@ -732,7 +812,7 @@ static void HBUnblankDisplayServicesIfAvailable(void) {
     if (suspend && rec.scene) {
         FBSDisplayConfiguration *mainCfg = [self mainDisplayConfig];
         CGRect mainBounds = mainCfg ? mainCfg.bounds : [UIScreen mainScreen].bounds;
-        [self applySceneSettings:rec.scene frame:mainBounds displayConfig:mainCfg foreground:NO];
+        [self applySceneSettings:rec.scene frame:mainBounds orientation:UIInterfaceOrientationPortrait displayConfig:mainCfg foreground:NO];
     }
 }
 

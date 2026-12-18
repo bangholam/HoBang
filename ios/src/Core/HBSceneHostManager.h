@@ -18,6 +18,8 @@ NS_ASSUME_NONNULL_BEGIN
 
 + (instancetype)sharedInstance;
 
+@property (nonatomic, copy, nullable) void (^onAppRequestedLandscapeFullscreen)(NSString *bundleID, BOOL wantsFullscreen);
+
 - (void)updateCarDisplayConfiguration:(nullable FBSDisplayConfiguration *)displayConfig;
 
 - (void)hostAppWithBundleID:(NSString *)bundleID

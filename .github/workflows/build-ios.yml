@@ -26,7 +26,9 @@ jobs:
 
       - name: Compute auto-increment version
         run: |
-          IOS_VER="1.5.${GITHUB_RUN_NUMBER}"
+          PATCH=$((GITHUB_RUN_NUMBER - 62))
+          if [ "$PATCH" -lt 0 ]; then PATCH=0; fi
+          IOS_VER="1.6.${PATCH}"
           echo "HOBANG_IOS_VERSION=${IOS_VER}" >> $GITHUB_ENV
           echo "Building iOS HoBang v${IOS_VER} with native Apple Xcode Clang (zero Homebrew)"
 

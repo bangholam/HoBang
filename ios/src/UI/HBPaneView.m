@@ -12,6 +12,7 @@ static const CGFloat kHBHeaderHeight = 30.0;
 @property (nonatomic, strong) UIButton *pickAppButton;
 @property (nonatomic, strong) UIButton *expandButton;
 @property (nonatomic, strong) UIButton *closeButton;
+@property (nonatomic, strong) UIButton *floatingCloseButton;
 @property (nonatomic, strong) UIButton *emptyAddButton;
 @property (nonatomic, strong) UILabel *statusLabel;
 @property (nonatomic, strong) UIActivityIndicatorView *spinner;
@@ -89,6 +90,17 @@ static const CGFloat kHBHeaderHeight = 30.0;
         _statusLabel.numberOfLines = 3;
         _statusLabel.hidden = YES;
         [self addSubview:_statusLabel];
+
+        // Nút ✕ nổi gọn ở góc trên phải khi tắt thanh tiêu đề ô (vẫn tắt được app đang chạy trên màn hình chia!)
+        _floatingCloseButton = [self makeCircleSymbolButton:@"xmark"];
+        _floatingCloseButton.backgroundColor = [UIColor colorWithRed:0.06 green:0.08 blue:0.14 alpha:0.78];
+        _floatingCloseButton.tintColor = [UIColor colorWithRed:0.96 green:0.32 blue:0.32 alpha:1.0];
+        _floatingCloseButton.layer.cornerRadius = 12.0;
+        _floatingCloseButton.layer.borderWidth = 0.8;
+        _floatingCloseButton.layer.borderColor = [UIColor colorWithWhite:1.0 alpha:0.25].CGColor;
+        _floatingCloseButton.hidden = YES;
+        [_floatingCloseButton addTarget:self action:@selector(onCloseTapped) forControlEvents:UIControlEventTouchUpInside];
+        [self addSubview:_floatingCloseButton];
     }
     return self;
 }
@@ -122,14 +134,27 @@ static const CGFloat kHBHeaderHeight = 30.0;
     _closeButton.backgroundColor = palette.pillBg;
     _closeButton.tintColor = palette.danger;
 
+    _floatingCloseButton.backgroundColor = [palette.bg colorWithAlphaComponent:0.76];
+    _floatingCloseButton.tintColor = palette.danger;
+    _floatingCloseButton.layer.borderColor = [palette.border colorWithAlphaComponent:0.75].CGColor;
+
     _emptyAddButton.backgroundColor = palette.surfaceAlt;
     _emptyAddButton.layer.borderColor = palette.border.CGColor;
     [_emptyAddButton setTitleColor:palette.textPrimary forState:UIControlStateNormal];
 }
 
+- (void)updateFloatingCloseVisibility {
+    BOOL hasApp = (_currentBundleID.length > 0);
+    _floatingCloseButton.hidden = (_headerVisible || _locked || !hasApp);
+    if (!_floatingCloseButton.hidden) {
+        [self bringSubviewToFront:_floatingCloseButton];
+    }
+}
+
 - (void)setHeaderVisible:(BOOL)headerVisible {
     _headerVisible = headerVisible;
     _headerView.hidden = !headerVisible;
+    [self updateFloatingCloseVisibility];
     [self setNeedsLayout];
 }
 
@@ -138,6 +163,7 @@ static const CGFloat kHBHeaderHeight = 30.0;
     _scaleButton.hidden = locked;
     _pickAppButton.hidden = locked;
     _closeButton.hidden = locked || (_currentBundleID.length == 0);
+    [self updateFloatingCloseVisibility];
     [self setNeedsLayout];
 }
 
@@ -150,6 +176,7 @@ static const CGFloat kHBHeaderHeight = 30.0;
     BOOL hasApp = (bundleID.length > 0);
     _emptyAddButton.hidden = hasApp;
     _closeButton.hidden = _locked || !hasApp;
+    [self updateFloatingCloseVisibility];
     _statusLabel.hidden = YES;
     _sceneContainerView.backgroundColor = hasApp ? [UIColor blackColor] : [UIColor clearColor];
 
@@ -213,6 +240,10 @@ static const CGFloat kHBHeaderHeight = 30.0;
     }
 
     _sceneContainerView.frame = [self sceneHostingFrame];
+    _floatingCloseButton.frame = CGRectMake(w - 30.0, 6.0, 24.0, 24.0);
+    if (!_floatingCloseButton.hidden) {
+        [self bringSubviewToFront:_floatingCloseButton];
+    }
 
     CGFloat addW = MIN(180.0, MAX(110.0, _sceneContainerView.bounds.size.width - 28.0));
     _emptyAddButton.frame = CGRectMake(

@@ -44,40 +44,44 @@
         [self addSubview:_clusterControl];
 
         _clockLabel = [[UILabel alloc] initWithFrame:CGRectZero];
-        _clockLabel.font = [UIFont monospacedDigitSystemFontOfSize:9.5 weight:UIFontWeightSemibold];
+        _clockLabel.font = [UIFont monospacedDigitSystemFontOfSize:8.5 weight:UIFontWeightSemibold];
         _clockLabel.textAlignment = NSTextAlignmentCenter;
+        _clockLabel.adjustsFontSizeToFitWidth = YES;
+        _clockLabel.minimumScaleFactor = 0.72;
         [_clusterControl addSubview:_clockLabel];
 
         _speedLabel = [[UILabel alloc] initWithFrame:CGRectZero];
-        _speedLabel.font = [UIFont monospacedDigitSystemFontOfSize:14.0 weight:UIFontWeightBold];
+        _speedLabel.font = [UIFont monospacedDigitSystemFontOfSize:12.5 weight:UIFontWeightBold];
         _speedLabel.textAlignment = NSTextAlignmentCenter;
         _speedLabel.text = @"0";
         [_clusterControl addSubview:_speedLabel];
 
         _unitLabel = [[UILabel alloc] initWithFrame:CGRectZero];
-        _unitLabel.font = [UIFont boldSystemFontOfSize:6.5];
+        _unitLabel.font = [UIFont boldSystemFontOfSize:6.0];
         _unitLabel.textAlignment = NSTextAlignmentCenter;
         _unitLabel.text = @"KM/H";
         [_clusterControl addSubview:_unitLabel];
 
         _batteryLabel = [[UILabel alloc] initWithFrame:CGRectZero];
-        _batteryLabel.font = [UIFont monospacedDigitSystemFontOfSize:7.5 weight:UIFontWeightMedium];
+        _batteryLabel.font = [UIFont monospacedDigitSystemFontOfSize:7.0 weight:UIFontWeightMedium];
         _batteryLabel.textAlignment = NSTextAlignmentCenter;
+        _batteryLabel.adjustsFontSizeToFitWidth = YES;
+        _batteryLabel.minimumScaleFactor = 0.72;
         [_clusterControl addSubview:_batteryLabel];
 
         _tripLabel = [[UILabel alloc] initWithFrame:CGRectZero];
-        _tripLabel.font = [UIFont monospacedDigitSystemFontOfSize:7.0 weight:UIFontWeightRegular];
+        _tripLabel.font = [UIFont monospacedDigitSystemFontOfSize:6.5 weight:UIFontWeightRegular];
         _tripLabel.textAlignment = NSTextAlignmentCenter;
         _tripLabel.text = @"00:00";
         [_clusterControl addSubview:_tripLabel];
 
-        // 2. Khoảng giữa: 3 nút icon ứng dụng bật gần nhất (gọn 2/3)
+        // 2. Khoảng giữa: 3 nút icon ứng dụng bật gần nhất (gọn 3/5)
         for (NSInteger i = 0; i < 3; i++) {
             UIButton *appBtn = [UIButton buttonWithType:UIButtonTypeCustom];
             appBtn.tag = i;
-            appBtn.layer.cornerRadius = 8.0;
+            appBtn.layer.cornerRadius = 6.5;
             appBtn.clipsToBounds = YES;
-            appBtn.layer.borderWidth = 0.8;
+            appBtn.layer.borderWidth = 0.7;
             appBtn.imageView.contentMode = UIViewContentModeScaleAspectFill;
             [appBtn addTarget:self action:@selector(onRecentAppTapped:) forControlEvents:UIControlEventTouchUpInside];
             [self attachTactileFeedbackToControl:appBtn];
@@ -86,20 +90,20 @@
             [_recentAppButtons addObject:appBtn];
         }
 
-        // 3. Cụm dưới cùng: Chia màn hình, Mic, Khóa màn hình, Phím Home (tỉ lệ gọn 2/3)
-        _layoutBtn = [self makeSymbolButton:@"rectangle.split.2x1" pointSize:12.0];
+        // 3. Cụm dưới cùng: Chia màn hình, Mic, Khóa màn hình, Phím Home (tỉ lệ siêu gọn 3/5)
+        _layoutBtn = [self makeSymbolButton:@"rectangle.split.2x1" pointSize:10.5];
         [_layoutBtn addTarget:self action:@selector(onLayoutMenu) forControlEvents:UIControlEventTouchUpInside];
         [self addSubview:_layoutBtn];
 
-        _micBtn = [self makeSymbolButton:@"mic.fill" pointSize:11.5];
+        _micBtn = [self makeSymbolButton:@"mic.fill" pointSize:10.5];
         [_micBtn addTarget:self action:@selector(onVoice) forControlEvents:UIControlEventTouchUpInside];
         [self addSubview:_micBtn];
 
-        _lockBtn = [self makeSymbolButton:@"lock.open.fill" pointSize:11.0];
+        _lockBtn = [self makeSymbolButton:@"lock.open.fill" pointSize:10.0];
         [_lockBtn addTarget:self action:@selector(onLock) forControlEvents:UIControlEventTouchUpInside];
         [self addSubview:_lockBtn];
 
-        _homeBtn = [self makeSymbolButton:@"house.fill" pointSize:13.0];
+        _homeBtn = [self makeSymbolButton:@"house.fill" pointSize:11.5];
         [_homeBtn addTarget:self action:@selector(onMinimize) forControlEvents:UIControlEventTouchUpInside];
         [self addSubview:_homeBtn];
 
@@ -121,7 +125,7 @@
         img = [UIImage systemImageNamed:@"circle.fill" withConfiguration:cfg];
     }
     [btn setImage:[img imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate] forState:UIControlStateNormal];
-    btn.layer.cornerRadius = 8.0;
+    btn.layer.cornerRadius = 7.0;
     btn.clipsToBounds = YES;
     [self attachTactileFeedbackToControl:btn];
     return btn;
@@ -199,40 +203,45 @@
          translucent:(BOOL)translucent {
     _palette = palette;
     _showRecentApps = showRecent;
-    self.backgroundColor = translucent ? [palette.dockBg colorWithAlphaComponent:0.84] : palette.dockBg;
-    self.layer.borderColor = palette.border.CGColor;
+    // Trong suốt tinh tế (mặc định) hoặc Đậm đặc tùy chọn trong Cài đặt → HoBang
+    self.backgroundColor = translucent ? [palette.dockBg colorWithAlphaComponent:0.26] : palette.dockBg;
+    self.layer.borderColor = (translucent ? [palette.border colorWithAlphaComponent:0.38] : palette.border).CGColor;
+
+    UIColor *btnBg = translucent ? [palette.pillBg colorWithAlphaComponent:0.52] : palette.pillBg;
+    UIColor *accentBg = translucent ? [palette.accent colorWithAlphaComponent:0.86] : palette.accent;
+    UIColor *amberBg = translucent ? [palette.amber colorWithAlphaComponent:0.88] : palette.amber;
 
     _clusterControl.hidden = (!showClock && !showGPS);
     _clockLabel.hidden = !showClock;
     _batteryLabel.hidden = !showClock;
     _tripLabel.hidden = !showClock;
-    _clockLabel.textColor = palette.textSecondary;
+    _clockLabel.textColor = translucent ? palette.textPrimary : palette.textSecondary;
     _unitLabel.textColor = palette.textSecondary;
     _tripLabel.textColor = palette.textSecondary;
     _speedLabel.hidden = !showGPS;
     _unitLabel.hidden = !showGPS;
 
     for (UIButton *btn in self.recentAppButtons) {
-        btn.backgroundColor = palette.pillBg;
-        btn.layer.borderColor = palette.border.CGColor;
+        btn.backgroundColor = btnBg;
+        btn.layer.borderColor = (translucent ? [palette.border colorWithAlphaComponent:0.50] : palette.border).CGColor;
         btn.tintColor = palette.textPrimary;
     }
     [self updateRecentAppBundleIDs:self.recentBundleIDs];
 
-    _layoutBtn.backgroundColor = palette.accent;
+    _layoutBtn.backgroundColor = accentBg;
     _layoutBtn.tintColor = [UIColor whiteColor];
 
     _micBtn.hidden = !showVoice;
-    _micBtn.backgroundColor = palette.pillBg;
+    _micBtn.backgroundColor = btnBg;
     _micBtn.tintColor = palette.accent;
 
     _lockBtn.hidden = !showLock;
-    UIImageSymbolConfiguration *cfg = [UIImageSymbolConfiguration configurationWithPointSize:11.0 weight:UIImageSymbolWeightSemibold];
+    UIImageSymbolConfiguration *cfg = [UIImageSymbolConfiguration configurationWithPointSize:10.0 weight:UIImageSymbolWeightSemibold];
     [_lockBtn setImage:[[UIImage systemImageNamed:(locked ? @"lock.fill" : @"lock.open.fill") withConfiguration:cfg] imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate] forState:UIControlStateNormal];
-    _lockBtn.backgroundColor = locked ? palette.amber : palette.pillBg;
+    _lockBtn.backgroundColor = locked ? amberBg : btnBg;
     _lockBtn.tintColor = locked ? [UIColor whiteColor] : palette.textPrimary;
 
-    _homeBtn.backgroundColor = palette.pillBg;
+    _homeBtn.backgroundColor = btnBg;
     _homeBtn.tintColor = palette.textPrimary;
 
     _ramBadge.textColor = palette.accentGreen;
@@ -255,7 +264,7 @@
     [super layoutSubviews];
     CGFloat w = self.bounds.size.width;
     CGFloat h = self.bounds.size.height;
-    CGFloat pad = 4.0;
+    CGFloat pad = 3.0;
     BOOL isBottom = (self.dockPosition == HBDockPositionBottom);
 
     NSMutableArray<UIButton *> *visibleRecents = [NSMutableArray array];
@@ -270,74 +279,74 @@
     [bottomTools addObject:_homeBtn];
 
     if (isBottom) {
-        CGFloat clusterW = _clusterControl.hidden ? 0.0 : 54.0;
-        _clusterControl.frame = CGRectMake(4.0, 2.0, clusterW, h - 4.0);
-        _clockLabel.frame = CGRectMake(0, 1, clusterW, 11);
-        _speedLabel.frame = CGRectMake(0, 12, clusterW, 15);
-        _unitLabel.frame = CGRectMake(0, 26, clusterW, 8);
+        CGFloat clusterW = _clusterControl.hidden ? 0.0 : 48.0;
+        _clusterControl.frame = CGRectMake(3.0, 1.0, clusterW, h - 2.0);
+        _clockLabel.frame = CGRectMake(0, 1, clusterW, 10);
+        _speedLabel.frame = CGRectMake(0, 11, clusterW, 14);
+        _unitLabel.frame = CGRectMake(0, 24, clusterW, 7);
         _batteryLabel.frame = CGRectZero;
         _tripLabel.frame = CGRectZero;
 
-        CGFloat toolW = 32.0;
-        CGFloat toolH = h - 10.0;
-        CGFloat rightX = w - 6.0;
+        CGFloat toolW = 28.0;
+        CGFloat toolH = h - 8.0;
+        CGFloat rightX = w - 5.0;
         for (NSInteger i = (NSInteger)bottomTools.count - 1; i >= 0; i--) {
             rightX -= toolW;
-            bottomTools[i].frame = CGRectMake(rightX, 5.0, toolW, toolH);
+            bottomTools[i].frame = CGRectMake(rightX, 4.0, toolW, toolH);
             rightX -= pad;
         }
 
         // 3 ứng dụng gần nhất nằm giữa Dock ngang
-        CGFloat leftStart = _clusterControl.hidden ? 8.0 : (clusterW + 10.0);
+        CGFloat leftStart = _clusterControl.hidden ? 6.0 : (clusterW + 8.0);
         CGFloat midW = MAX(0.0, rightX - leftStart);
-        CGFloat appSz = MIN(toolH, 28.0);
-        CGFloat totalAppsW = visibleRecents.count * appSz + MAX(0, (NSInteger)visibleRecents.count - 1) * 6.0;
+        CGFloat appSz = MIN(toolH, 24.0);
+        CGFloat totalAppsW = visibleRecents.count * appSz + MAX(0, (NSInteger)visibleRecents.count - 1) * 5.0;
         CGFloat curX = leftStart + MAX(0.0, (midW - totalAppsW) * 0.5);
         for (UIButton *b in visibleRecents) {
             b.frame = CGRectMake(curX, (h - appSz) * 0.5, appSz, appSz);
-            curX += appSz + 6.0;
+            curX += appSz + 5.0;
         }
         _ramBadge.frame = CGRectZero;
     } else {
         // 1. Cụm trên cùng (Đồng hồ + GPS + Pin)
         CGFloat clusterH = 0.0;
         if (!_clusterControl.hidden) {
-            clusterH = _speedLabel.hidden ? 30.0 : 50.0;
+            clusterH = _speedLabel.hidden ? 26.0 : 44.0;
         }
-        _clusterControl.frame = CGRectMake(1.0, 5.0, w - 2.0, clusterH);
-        _clockLabel.frame = CGRectMake(0, 0, w - 2.0, 11.0);
+        _clusterControl.frame = CGRectMake(1.0, 4.0, w - 2.0, clusterH);
+        _clockLabel.frame = CGRectMake(0, 0, w - 2.0, 10.0);
         if (!_speedLabel.hidden) {
-            _speedLabel.frame = CGRectMake(0, _clockLabel.hidden ? 3.0 : 11.0, w - 2.0, 16.0);
-            _unitLabel.frame = CGRectMake(0, _clockLabel.hidden ? 19.0 : 27.0, w - 2.0, 8.0);
-            _batteryLabel.frame = CGRectMake(0, 35.0, w - 2.0, 8.0);
-            _tripLabel.frame = CGRectMake(0, 43.0, w - 2.0, 8.0);
+            _speedLabel.frame = CGRectMake(0, _clockLabel.hidden ? 2.0 : 10.0, w - 2.0, 14.0);
+            _unitLabel.frame = CGRectMake(0, _clockLabel.hidden ? 16.0 : 24.0, w - 2.0, 7.0);
+            _batteryLabel.frame = CGRectMake(0, 31.0, w - 2.0, 7.0);
+            _tripLabel.frame = CGRectMake(0, 38.0, w - 2.0, 7.0);
         } else {
             _batteryLabel.frame = CGRectMake(0, 12.0, w - 2.0, 9.0);
             _tripLabel.frame = CGRectMake(0, 21.0, w - 2.0, 9.0);
         }
 
         // 2. Cụm dưới cùng: Chia màn hình -> Mic -> Khóa -> Phím Home
-        CGFloat bottomReserve = _ramBadge.hidden ? 5.0 : 16.0;
-        CGFloat toolGap = 4.0;
-        CGFloat toolH = MIN(25.0, MAX(20.0, (h * 0.30) / (CGFloat)MAX(1, (NSInteger)bottomTools.count)));
+        CGFloat bottomReserve = _ramBadge.hidden ? 4.0 : 14.0;
+        CGFloat toolGap = 3.5;
+        CGFloat toolH = MIN(22.0, MAX(18.0, (h * 0.28) / (CGFloat)MAX(1, (NSInteger)bottomTools.count)));
         CGFloat curY = h - bottomReserve;
         for (NSInteger i = (NSInteger)bottomTools.count - 1; i >= 0; i--) {
-            CGFloat itemH = (i == (NSInteger)bottomTools.count - 1) ? MIN(28.0, toolH + 2.0) : toolH;
+            CGFloat itemH = (i == (NSInteger)bottomTools.count - 1) ? MIN(25.0, toolH + 2.0) : toolH;
             curY -= itemH;
             bottomTools[i].frame = CGRectMake(pad, curY, w - pad * 2.0, itemH);
             curY -= toolGap;
         }
-        _ramBadge.frame = CGRectMake(1.0, h - 13.0, w - 2.0, 10.0);
+        _ramBadge.frame = CGRectMake(1.0, h - 12.0, w - 2.0, 9.0);
 
         // 3. Khoảng trống chính giữa: 3 ứng dụng bật gần nhất (căn giữa đều!)
-        CGFloat topLimit = _clusterControl.hidden ? 6.0 : (clusterH + 10.0);
+        CGFloat topLimit = _clusterControl.hidden ? 5.0 : (clusterH + 8.0);
         CGFloat bottomLimit = curY - 4.0;
         CGFloat midH = MAX(0.0, bottomLimit - topLimit);
-        if (visibleRecents.count > 0 && midH > 26.0) {
-            CGFloat appGap = 6.0;
+        if (visibleRecents.count > 0 && midH > 22.0) {
+            CGFloat appGap = 5.0;
             CGFloat maxByHeight = (midH - appGap * MAX(0, (NSInteger)visibleRecents.count - 1)) / (CGFloat)visibleRecents.count;
-            CGFloat appSz = MIN(w - 10.0, MIN(30.0, maxByHeight));
-            appSz = MAX(22.0, floor(appSz));
+            CGFloat appSz = MIN(w - 8.0, MIN(26.0, maxByHeight));
+            appSz = MAX(20.0, floor(appSz));
             CGFloat totalH = visibleRecents.count * appSz + MAX(0, (NSInteger)visibleRecents.count - 1) * appGap;
             CGFloat startY = topLimit + MAX(0.0, (midH - totalH) * 0.5);
             CGFloat x = floor((w - appSz) * 0.5);

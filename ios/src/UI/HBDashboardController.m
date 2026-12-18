@@ -786,9 +786,9 @@ static const CGFloat kHBPaneSpacing = 7.0;
     }
 
     CGFloat mult = prefs.uiScaleMultiplier;
-    // Thu gọn thanh Dock điều khiển còn 2/3 kích thước trước đây (46pt thay vì 68pt) để nhường tối đa không gian cho ứng dụng!
-    CGFloat dockW = floor(46.0 * mult);
-    CGFloat dockH = floor(38.0 * mult);
+    // Thu gọn thanh Dock điều khiển còn 3/5 (38pt dọc / 34pt ngang) siêu gọn để mở rộng tối đa màn hình ứng dụng!
+    CGFloat dockW = floor(38.0 * mult);
+    CGFloat dockH = floor(34.0 * mult);
 
     self.dockBar.hidden = !prefs.showDockBar;
     self.dockBar.dockPosition = prefs.dockPosition;
@@ -824,7 +824,7 @@ static const CGFloat kHBPaneSpacing = 7.0;
                      showVoice:prefs.showVoiceButton
                       showLock:prefs.showLockButton
                         lowRAM:prefs.isLowRAMOptimizationActive
-                   translucent:hasWallpaper];
+                   translucent:prefs.dockTransparent];
 
     // Vùng cử chỉ mép trái (Độ sáng) & mép phải (Âm lượng dọc + Vuốt từ phải sang trái mở tất cả app)
     self.edgeLeftZone.hidden = !prefs.drivingGesturesEnabled;

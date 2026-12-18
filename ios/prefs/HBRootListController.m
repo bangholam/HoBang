@@ -64,9 +64,9 @@ extern char **environ;
     UIView *iconTile = [[UIView alloc] init];
     iconTile.translatesAutoresizingMaskIntoConstraints = NO;
     iconTile.backgroundColor = [UIColor colorWithRed:0.04 green:0.05 blue:0.09 alpha:1.0];
-    iconTile.layer.cornerRadius = 12.0;
-    iconTile.layer.borderWidth = 1.0;
-    iconTile.layer.borderColor = [UIColor colorWithRed:0.83 green:0.69 blue:0.22 alpha:0.55].CGColor;
+    iconTile.layer.cornerRadius = 14.0;
+    iconTile.layer.borderWidth = 1.25;
+    iconTile.layer.borderColor = [UIColor colorWithRed:0.86 green:0.72 blue:0.26 alpha:0.75].CGColor;
     iconTile.clipsToBounds = YES;
     [card addSubview:iconTile];
 

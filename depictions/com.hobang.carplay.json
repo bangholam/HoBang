@@ -9,7 +9,7 @@
       "views": [
         {
           "class": "DepictionHeaderView",
-          "title": "HoBang CarPlay v1.6.27"
+          "title": "HoBang CarPlay v1.6.28"
         },
         {
           "class": "DepictionMarkdownView",
@@ -23,7 +23,7 @@
       "views": [
         {
           "class": "DepictionSubheaderView",
-          "title": "v1.6.27"
+          "title": "v1.6.28"
         },
         {
           "class": "DepictionMarkdownView",

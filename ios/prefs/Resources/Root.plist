@@ -59,7 +59,7 @@
 			<key>key</key>
 			<string>swipeRightAllAppsEnabled</string>
 			<key>label</key>
-			<string>Vuốt sang phải để mở tất cả ứng dụng</string>
+			<string>Vuốt từ phải sang trái để mở tất cả ứng dụng</string>
 		</dict>
 
 		<!-- ẢNH NỀN CÁ NHÂN -->
@@ -492,6 +492,18 @@
 				<integer>3</integer>
 				<integer>4</integer>
 			</array>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<false/>
+			<key>defaults</key>
+			<string>com.hobang.carplay.prefs</string>
+			<key>key</key>
+			<string>reduceMotion</string>
+			<key>label</key>
+			<string>Giảm hiệu ứng chuyển động (Siêu nhẹ)</string>
 		</dict>
 		<dict>
 			<key>cell</key>

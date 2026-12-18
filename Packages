@@ -9,13 +9,13 @@ Tag: compatible_min::ios13.0, compatible_max::ios18.9
 Icon: https://bangholam.github.io/HoBang/CydiaIcon.png
 SileoDepiction: https://bangholam.github.io/HoBang/depictions/com.hobang.carplay.json
 Architecture: iphoneos-arm
-Version: 1.6.18
+Version: 1.6.22
 Installed-Size: 1188
 Filename: debs/HoBang_iOS_Rootful_Sileo.deb
-Size: 280410
-MD5sum: 304c91f190b837043a613fb8a9ce421b
-SHA1: 389effbcb5ab5ff0626992351bccb3da86b7fd53
-SHA256: c7c43fe68454a74e91e29a493ff42077e5ed340e9829e41cb9574b142a9557ad
+Size: 281404
+MD5sum: 916d8ed5240d8fa55d51c8be77f026d8
+SHA1: d1d7f9a232eb5ec4f4115269e7521d411c88a587
+SHA256: 095f97f8cb535f1d8f135688111175268c9cd02ea5105074b9565fc348fa4a7d
 
 Package: com.hobang.carplay
 Name: HoBang
@@ -28,11 +28,11 @@ Tag: compatible_min::ios13.0, compatible_max::ios18.9
 Icon: https://bangholam.github.io/HoBang/CydiaIcon.png
 SileoDepiction: https://bangholam.github.io/HoBang/depictions/com.hobang.carplay.json
 Architecture: iphoneos-arm64
-Version: 1.6.18
+Version: 1.6.22
 Installed-Size: 1188
 Filename: debs/HoBang_iOS_Rootless_Sileo.deb
-Size: 273616
-MD5sum: b40b0c111b5d8329e78f5606efcca6c8
-SHA1: ad46cda1a410033ffb290bca2b2b196b6001ac5f
-SHA256: b48b9204233abfaa0203fcde5fc337d4543db62fd705d57a7615d6930457970e
+Size: 274066
+MD5sum: 804515aef07e9564477a851fce393813
+SHA1: 433d87e87b469355febe6b1741798d6cd9d0700a
+SHA256: 38fe10e184ebb3c651ca431bc0dfd927017ed8a1bf42943ee665a1d98d92c489
 

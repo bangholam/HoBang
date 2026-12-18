@@ -246,17 +246,16 @@ static const CGFloat kHBPaneSpacing = 7.0;
     [self.view addSubview:_restorePillButton];
 }
 
-#pragma mark - CarPlay Splash Screen (Logo cá nhân + HoBang)
+#pragma mark - CarPlay Splash Screen (Bắt buộc 5 giây • Logo thương hiệu + hiệu ứng tải vào ứng dụng)
 
 - (void)showSplashOverlay {
     HBPreferences *prefs = [HBPreferences sharedInstance];
-    if (!prefs.showSplashScreen) return;
     if (self.splashOverlay) [self.splashOverlay removeFromSuperview];
 
     UIView *splash = [[UIView alloc] initWithFrame:self.view.bounds];
     splash.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     splash.backgroundColor = [UIColor colorWithRed:0.03 green:0.04 blue:0.06 alpha:1.0];
-    [splash addGestureRecognizer:[[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(dismissSplash)]];
+    splash.userInteractionEnabled = YES; // Chặn chạm xuyên xuống trong 5 giây khởi động bắt buộc
 
     CGFloat w = splash.bounds.size.width;
     CGFloat h = splash.bounds.size.height;
@@ -265,43 +264,61 @@ static const CGFloat kHBPaneSpacing = 7.0;
 
     NSData *logoData = [NSData dataWithBytesNoCopy:(void *)kHBLogoPNGBytes length:kHBLogoPNGSize freeWhenDone:NO];
     UIImage *logoImg = [UIImage imageWithData:logoData];
-    CGFloat logoH = MIN(h * 0.52, 230.0);
-    CGFloat logoW = MIN(w * 0.68, logoH * 1.6);
+    CGFloat logoH = MIN(h * 0.46, 200.0);
+    CGFloat logoW = MIN(w * 0.66, logoH * 1.6);
 
     UIImageView *logoIV = nil;
     if (logoImg) {
         logoIV = [[UIImageView alloc] initWithImage:logoImg];
         logoIV.contentMode = UIViewContentModeScaleAspectFit;
-        logoIV.frame = CGRectMake(cx - logoW * 0.5, cy - logoH * 0.5 - 24.0, logoW, logoH);
+        logoIV.frame = CGRectMake(cx - logoW * 0.5, cy - logoH * 0.5 - 38.0, logoW, logoH);
         [splash addSubview:logoIV];
     }
 
-    // Dải sáng vàng kim sang trọng kèm hiệu ứng ánh sáng lướt (GPU shimmer)
-    CGFloat lineY = cy + logoH * 0.5 - 14.0;
-    UIView *glow = [[UIView alloc] initWithFrame:CGRectMake(cx - 92.0, lineY, 184.0, 2.5)];
-    glow.backgroundColor = [UIColor colorWithRed:0.84 green:0.69 blue:0.25 alpha:0.42];
-    glow.layer.cornerRadius = 1.25;
-    glow.clipsToBounds = YES;
-    [splash addSubview:glow];
-
-    // Dòng chữ bên dưới: HoBang
-    UILabel *sub = [[UILabel alloc] initWithFrame:CGRectMake(20.0, lineY + 12.0, w - 40.0, 30.0)];
+    // Dòng chữ thương hiệu ứng dụng: HoBang
+    CGFloat titleY = cy + logoH * 0.5 - 26.0;
+    UILabel *sub = [[UILabel alloc] initWithFrame:CGRectMake(20.0, titleY, w - 40.0, 28.0)];
     sub.textAlignment = NSTextAlignmentCenter;
     NSMutableAttributedString *attr = [[NSMutableAttributedString alloc] initWithString:@"HoBang"];
-    [attr addAttribute:NSKernAttributeName value:@(6.0) range:NSMakeRange(0, attr.length)];
-    [attr addAttribute:NSFontAttributeName value:[UIFont systemFontOfSize:22.0 weight:UIFontWeightSemibold] range:NSMakeRange(0, attr.length)];
+    [attr addAttribute:NSKernAttributeName value:@(6.5) range:NSMakeRange(0, attr.length)];
+    [attr addAttribute:NSFontAttributeName value:[UIFont systemFontOfSize:21.0 weight:UIFontWeightSemibold] range:NSMakeRange(0, attr.length)];
     [attr addAttribute:NSForegroundColorAttributeName value:[UIColor colorWithRed:0.95 green:0.87 blue:0.62 alpha:1.0] range:NSMakeRange(0, attr.length)];
     sub.attributedText = attr;
     [splash addSubview:sub];
 
+    // Thanh tiến trình tải vào ứng dụng (0% -> 100% trong đúng 5 giây)
+    CGFloat barW = MIN(260.0, w * 0.42);
+    CGFloat barH = 5.0;
+    CGFloat barY = titleY + 38.0;
+    UIView *track = [[UIView alloc] initWithFrame:CGRectMake(cx - barW * 0.5, barY, barW, barH)];
+    track.backgroundColor = [UIColor colorWithRed:0.84 green:0.69 blue:0.25 alpha:0.20];
+    track.layer.cornerRadius = barH * 0.5;
+    track.layer.borderWidth = 0.5;
+    track.layer.borderColor = [UIColor colorWithRed:0.84 green:0.69 blue:0.25 alpha:0.45].CGColor;
+    track.clipsToBounds = YES;
+    [splash addSubview:track];
+
+    UIView *fill = [[UIView alloc] initWithFrame:CGRectMake(0.0, 0.0, 8.0, barH)];
+    fill.backgroundColor = [UIColor colorWithRed:0.88 green:0.73 blue:0.28 alpha:1.0];
+    fill.layer.cornerRadius = barH * 0.5;
+    fill.clipsToBounds = YES;
+    [track addSubview:fill];
+
+    // Dòng trạng thái tải vào ứng dụng bên dưới thanh progress
+    UILabel *loadLabel = [[UILabel alloc] initWithFrame:CGRectMake(20.0, barY + 11.0, w - 40.0, 18.0)];
+    loadLabel.textAlignment = NSTextAlignmentCenter;
+    loadLabel.font = [UIFont monospacedDigitSystemFontOfSize:11.5 weight:UIFontWeightMedium];
+    loadLabel.textColor = [UIColor colorWithRed:0.82 green:0.78 blue:0.66 alpha:0.90];
+    loadLabel.text = @"Đang khởi động HoBang • 15%";
+    [splash addSubview:loadLabel];
+
     if (!prefs.effectiveReduceMotion) {
-        // Logo phóng nhẹ 0.95 -> 1.0 mượt bằng GPU
         if (logoIV) {
             logoIV.alpha = 0.0;
-            logoIV.transform = CGAffineTransformMakeScale(0.95, 0.95);
+            logoIV.transform = CGAffineTransformMakeScale(0.94, 0.94);
         }
         sub.alpha = 0.0;
-        [UIView animateWithDuration:0.45 delay:0.05 usingSpringWithDamping:0.88 initialSpringVelocity:0.4 options:UIViewAnimationOptionCurveEaseOut animations:^{
+        [UIView animateWithDuration:0.55 delay:0.05 usingSpringWithDamping:0.88 initialSpringVelocity:0.4 options:UIViewAnimationOptionCurveEaseOut animations:^{
             if (logoIV) {
                 logoIV.alpha = 1.0;
                 logoIV.transform = CGAffineTransformIdentity;
@@ -309,23 +326,23 @@ static const CGFloat kHBPaneSpacing = 7.0;
             sub.alpha = 1.0;
         } completion:nil];
 
-        // Vệt sáng vàng kim lướt dọc thanh kẻ (chạy 100% trên GPU, 0% CPU)
+        // Vệt sáng vàng kim chạy dọc thanh tải (chạy 100% trên GPU)
         CAGradientLayer *shimmer = [CAGradientLayer layer];
-        shimmer.frame = glow.bounds;
+        shimmer.frame = CGRectMake(0, 0, barW, barH);
         shimmer.startPoint = CGPointMake(0.0, 0.5);
         shimmer.endPoint = CGPointMake(1.0, 0.5);
         shimmer.colors = @[
-            (id)[UIColor colorWithRed:0.84 green:0.69 blue:0.25 alpha:0.20].CGColor,
-            (id)[UIColor colorWithRed:1.00 green:0.95 blue:0.75 alpha:1.00].CGColor,
-            (id)[UIColor colorWithRed:0.84 green:0.69 blue:0.25 alpha:0.20].CGColor
+            (id)[UIColor colorWithRed:0.84 green:0.69 blue:0.25 alpha:0.15].CGColor,
+            (id)[UIColor colorWithRed:1.00 green:0.96 blue:0.80 alpha:1.00].CGColor,
+            (id)[UIColor colorWithRed:0.84 green:0.69 blue:0.25 alpha:0.15].CGColor
         ];
         shimmer.locations = @[@(-0.4), @(-0.2), @(0.0)];
-        [glow.layer addSublayer:shimmer];
+        [fill.layer addSublayer:shimmer];
 
         CABasicAnimation *anim = [CABasicAnimation animationWithKeyPath:@"locations"];
         anim.fromValue = @[@(-0.4), @(-0.2), @(0.0)];
         anim.toValue = @[@(1.0), @(1.2), @(1.4)];
-        anim.duration = 1.45;
+        anim.duration = 1.35;
         anim.repeatCount = HUGE_VALF;
         anim.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseInEaseOut];
         [shimmer addAnimation:anim forKey:@"hbGoldShimmer"];
@@ -334,13 +351,38 @@ static const CGFloat kHBPaneSpacing = 7.0;
     self.splashOverlay = splash;
     [self.view addSubview:splash];
 
-    // Thời lượng hiển thị thương hiệu (mặc định 3.5 giây + 0.55 giây mờ dần ≈ 4 giây; chạm để bỏ qua ngay)
-    double holdSec = prefs.splashDurationSeconds;
-    if (holdSec < 1.5 || holdSec > 8.0) holdSec = 3.5;
-
+    // Giai đoạn tải mượt 0% -> 38% -> 74% -> 95% -> 100% trong đúng 5.0 giây bắt buộc
     __weak typeof(self) weakSelf = self;
     __weak UIView *weakSplash = splash;
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(holdSec * (double)NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+    __weak UIView *weakFill = fill;
+    __weak UILabel *weakLoadLabel = loadLabel;
+
+    void (^animateProgressTo)(CGFloat pct, NSTimeInterval dur, NSString *status) = ^(CGFloat pct, NSTimeInterval dur, NSString *status) {
+        if (!weakSelf || !weakSplash || weakSelf.splashOverlay != weakSplash) return;
+        weakLoadLabel.text = status;
+        CGRect f = weakFill.frame;
+        f.size.width = MAX(8.0, floor(barW * pct));
+        if (prefs.effectiveReduceMotion) {
+            weakFill.frame = f;
+        } else {
+            [UIView animateWithDuration:dur delay:0 options:UIViewAnimationOptionCurveEaseInOut animations:^{
+                weakFill.frame = f;
+            } completion:nil];
+        }
+    };
+
+    animateProgressTo(0.38, 1.4, @"Đang khởi động HoBang • 38%");
+
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        animateProgressTo(0.74, 1.5, @"Đang kết nối hệ thống CarPlay • 74%");
+    });
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(3.1 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        animateProgressTo(0.95, 1.2, @"Đang tải ứng dụng của bạn • 95%");
+    });
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(4.4 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        animateProgressTo(1.00, 0.45, @"Sẵn sàng • 100%");
+    });
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(5.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         if (weakSelf && weakSplash && weakSelf.splashOverlay == weakSplash) {
             [weakSelf dismissSplash];
         }

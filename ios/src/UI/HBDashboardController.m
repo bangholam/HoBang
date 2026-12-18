@@ -8,6 +8,7 @@
 #import "Core/HBDriverAssist.h"
 #import "HoBangPrivateHeaders.h"
 #import "HBLogoData.h"
+#import "HBIconData.h"
 #import <objc/runtime.h>
 #import <objc/message.h>
 
@@ -197,15 +198,24 @@ static const CGFloat kHBPaneSpacing = 7.0;
     viewSwipeRight.direction = UISwipeGestureRecognizerDirectionRight;
     [self.view addGestureRecognizer:viewSwipeRight];
 
-    // Nút tròn nổi "HB" khi thu nhỏ về CarPlay gốc
+    // Nút tròn nổi mang logo ứng dụng (Hình 1) khi thu nhỏ về CarPlay gốc
     _restorePillButton = [UIButton buttonWithType:UIButtonTypeCustom];
-    [_restorePillButton setTitle:@"HB" forState:UIControlStateNormal];
-    [_restorePillButton setTitleColor:[UIColor whiteColor] forState:UIControlStateNormal];
-    _restorePillButton.titleLabel.font = [UIFont boldSystemFontOfSize:13.0];
-    _restorePillButton.backgroundColor = [UIColor colorWithRed:0.15 green:0.39 blue:0.92 alpha:0.95];
-    _restorePillButton.layer.cornerRadius = 20.0;
+    NSData *pillIconData = [NSData dataWithBytesNoCopy:(void *)kHBIconPNGBytes length:kHBIconPNGSize freeWhenDone:NO];
+    UIImage *pillImg = [[UIImage imageWithData:pillIconData] imageWithRenderingMode:UIImageRenderingModeAlwaysOriginal];
+    if (pillImg) {
+        [_restorePillButton setImage:pillImg forState:UIControlStateNormal];
+        _restorePillButton.imageView.contentMode = UIViewContentModeScaleAspectFit;
+        _restorePillButton.contentEdgeInsets = UIEdgeInsetsMake(7.0, 7.0, 7.0, 7.0);
+    } else {
+        [_restorePillButton setTitle:@"HB" forState:UIControlStateNormal];
+        [_restorePillButton setTitleColor:[UIColor colorWithRed:0.95 green:0.84 blue:0.48 alpha:1.0] forState:UIControlStateNormal];
+        _restorePillButton.titleLabel.font = [UIFont boldSystemFontOfSize:13.0];
+    }
+    _restorePillButton.backgroundColor = [UIColor colorWithRed:0.05 green:0.07 blue:0.12 alpha:0.96];
+    _restorePillButton.layer.cornerRadius = 22.0;
     _restorePillButton.layer.borderWidth = 1.5;
-    _restorePillButton.layer.borderColor = [UIColor colorWithWhite:1.0 alpha:0.45].CGColor;
+    _restorePillButton.layer.borderColor = [UIColor colorWithRed:0.83 green:0.69 blue:0.22 alpha:0.85].CGColor;
+    _restorePillButton.clipsToBounds = YES;
     _restorePillButton.hidden = YES;
     [_restorePillButton addTarget:self action:@selector(onRestorePillTapped) forControlEvents:UIControlEventTouchUpInside];
     [_restorePillButton addGestureRecognizer:[[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector(onRestorePillPan:)]];
@@ -366,7 +376,7 @@ static const CGFloat kHBPaneSpacing = 7.0;
         if ([self.overlayWindow isKindOfClass:[HBDashboardWindow class]]) {
             ((HBDashboardWindow *)self.overlayWindow).restorePillButton = self.restorePillButton;
         }
-        self.restorePillButton.frame = CGRectMake(self.fullCarBounds.size.width - 52.0, 12.0, 40.0, 40.0);
+        self.restorePillButton.frame = CGRectMake(self.fullCarBounds.size.width - 56.0, 12.0, 44.0, 44.0);
 
         // Bắt đầu theo dõi GPS tốc độ + Đồng hồ + Now Playing + Watchdog RAM
         [self startLiveTelemetry];
@@ -524,10 +534,10 @@ static const CGFloat kHBPaneSpacing = 7.0;
         self.restorePillButton.hidden = NO;
         // Thu nhỏ cửa sổ UIRootSceneWindow đúng bằng nút HB để chạm xuyên xuống CarPlay gốc mượt 100%
         if (![self.overlayWindow isKindOfClass:[HBDashboardWindow class]] && self.fullCarBounds.size.width > 100.0) {
-            self.overlayWindow.frame = CGRectMake(self.fullCarBounds.size.width - 52.0, 12.0, 44.0, 44.0);
-            self.restorePillButton.frame = CGRectMake(2.0, 2.0, 40.0, 40.0);
+            self.overlayWindow.frame = CGRectMake(self.fullCarBounds.size.width - 56.0, 12.0, 48.0, 48.0);
+            self.restorePillButton.frame = CGRectMake(2.0, 2.0, 44.0, 44.0);
         } else {
-            self.restorePillButton.frame = CGRectMake(self.fullCarBounds.size.width - 52.0, 12.0, 40.0, 40.0);
+            self.restorePillButton.frame = CGRectMake(self.fullCarBounds.size.width - 56.0, 12.0, 44.0, 44.0);
         }
         if ([HBPreferences sharedInstance].isLowRAMOptimizationActive) {
             [[HBSceneHostManager sharedInstance] detachAllApps];

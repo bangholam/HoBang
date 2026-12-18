@@ -53,6 +53,7 @@ static NSString *const kHBPrefShowVoiceBtn = @"showVoiceButton";
 static NSString *const kHBPrefShowLockBtn = @"showLockButton";
 static NSString *const kHBPrefWallpaperEnabled = @"wallpaperEnabled";
 static NSString *const kHBPrefWallpaperDim = @"wallpaperDimLevel";
+static NSString *const kHBPrefReduceMotion = @"reduceMotion";
 static NSString *const kHBWallpaperFilePath = @"/var/mobile/Library/Preferences/com.hobang.carplay.wallpaper.jpg";
 
 // 6 kiểu chia màn hình chuẩn gọn gàng (đã bỏ 2 lựa chọn 65/35 và 35/65 thừa)

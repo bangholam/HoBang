@@ -46,6 +46,7 @@ static NSString *const kHBPrefParkLat = @"parkingLat";
 static NSString *const kHBPrefParkLon = @"parkingLon";
 static NSString *const kHBPrefParkTime = @"parkingTime";
 static NSString *const kHBPrefShowSplash = @"showSplashScreen";
+static NSString *const kHBPrefSplashDuration = @"splashDurationSeconds";
 static NSString *const kHBPrefSwipeRightApps = @"swipeRightAllAppsEnabled";
 static NSString *const kHBPrefShowDockBar = @"showDockBar";
 static NSString *const kHBPrefShowClockBattery = @"showClockAndBattery";

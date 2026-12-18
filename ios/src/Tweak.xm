@@ -3,6 +3,7 @@
 #import <objc/runtime.h>
 #import <objc/message.h>
 #import <dlfcn.h>
+#import <string.h>
 #import "HBTypes.h"
 #import "HoBangPrivateHeaders.h"
 #import "Core/HBPreferences.h"
@@ -383,23 +384,66 @@ static BOOL HBNavBypassShouldActivate(void) {
     return YES;
 }
 
-static BOOL HBIsCarPlaySceneObj(id sceneOrSession) {
-    if (!sceneOrSession) return NO;
-    NSString *clsName = NSStringFromClass([sceneOrSession class]) ?: @"";
-    if ([clsName containsString:@"CPTemplate"] || [clsName containsString:@"CarPlay"]) return YES;
-    @try {
-        id sess = [sceneOrSession respondsToSelector:@selector(session)]
-            ? ((id (*)(id, SEL))objc_msgSend)(sceneOrSession, @selector(session))
-            : sceneOrSession;
-        if (sess && [sess respondsToSelector:@selector(role)]) {
-            NSString *role = ((id (*)(id, SEL))objc_msgSend)(sess, @selector(role));
-            if ([role isKindOfClass:[NSString class]] &&
-                ([role containsString:@"CarPlay"] || [role containsString:@"CPTemplate"])) {
-                return YES;
+static void HBNoOpCarPlayDelegate2(id self, SEL _cmd, id a, id b) {
+    (void)self; (void)_cmd; (void)a; (void)b;
+}
+
+static void HBNoOpCarPlayDelegate3(id self, SEL _cmd, id a, id b, id c) {
+    (void)self; (void)_cmd; (void)a; (void)b; (void)c;
+}
+
+static void HBNeutralizeCarPlaySceneDelegatesInNavApp(void) {
+    if (!HBNavBypassShouldActivate()) return;
+    static NSMutableSet<NSString *> *patchedKeys = nil;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        patchedKeys = [NSMutableSet set];
+    });
+
+    // Vô hiệu hóa ĐÚNG các callback công khai của CarPlay SDK (KHÔNG đụng UIApplication/UIWindowScene -> KHÔNG bao giờ đen màn!)
+    SEL sel2A = NSSelectorFromString(@"templateApplicationScene:didConnectInterfaceController:");
+    SEL sel3A = NSSelectorFromString(@"templateApplicationScene:didConnectInterfaceController:toWindow:");
+    SEL sel3B = NSSelectorFromString(@"templateApplicationDashboardScene:didConnectDashboardController:toWindow:");
+    SEL sel3C = NSSelectorFromString(@"application:didConnectCarInterfaceController:toWindow:");
+
+    unsigned int count = 0;
+    Class *classes = objc_copyClassList(&count);
+    if (!classes) return;
+
+    for (unsigned int i = 0; i < count; i++) {
+        Class cls = classes[i];
+        const char *cname = class_getName(cls);
+        if (!cname) continue;
+        // Bỏ qua các lớp hệ thống UIKit/CarPlay nội bộ để không ảnh hưởng vòng đời scene của hệ điều hành
+        if (strncmp(cname, "UI", 2) == 0 || strncmp(cname, "_UI", 3) == 0 ||
+            strncmp(cname, "CP", 2) == 0 || strncmp(cname, "_CP", 3) == 0 ||
+            strncmp(cname, "FB", 2) == 0 || strncmp(cname, "NS", 2) == 0) {
+            continue;
+        }
+        SEL sels2[] = { sel2A };
+        for (size_t k = 0; k < sizeof(sels2) / sizeof(SEL); k++) {
+            Method m = class_getInstanceMethod(cls, sels2[k]);
+            if (m && method_getImplementation(m) != (IMP)HBNoOpCarPlayDelegate2) {
+                NSString *key = [NSString stringWithFormat:@"%s:%@", cname, NSStringFromSelector(sels2[k])];
+                if (![patchedKeys containsObject:key]) {
+                    [patchedKeys addObject:key];
+                    method_setImplementation(m, (IMP)HBNoOpCarPlayDelegate2);
+                }
             }
         }
-    } @catch (NSException *e) {}
-    return NO;
+        SEL sels3[] = { sel3A, sel3B, sel3C };
+        for (size_t k = 0; k < sizeof(sels3) / sizeof(SEL); k++) {
+            Method m = class_getInstanceMethod(cls, sels3[k]);
+            if (m && method_getImplementation(m) != (IMP)HBNoOpCarPlayDelegate3) {
+                NSString *key = [NSString stringWithFormat:@"%s:%@", cname, NSStringFromSelector(sels3[k])];
+                if (![patchedKeys containsObject:key]) {
+                    [patchedKeys addObject:key];
+                    method_setImplementation(m, (IMP)HBNoOpCarPlayDelegate3);
+                }
+            }
+        }
+    }
+    free(classes);
 }
 
 %group NavAppCoreHooks
@@ -418,35 +462,6 @@ static BOOL HBIsCarPlaySceneObj(id sceneOrSession) {
         if (!isCar) [filtered addObject:sc];
     }
     return filtered.count > 0 ? filtered : orig;
-}
-
-- (BOOL)_isCarScreen {
-    if (HBNavBypassShouldActivate()) return NO;
-    return %orig;
-}
-
-%end
-
-%hook UIApplication
-
-- (NSSet<UIScene *> *)connectedScenes {
-    NSSet<UIScene *> *orig = %orig;
-    if (!HBNavBypassShouldActivate() || orig.count == 0) return orig;
-    NSMutableSet *filtered = [NSMutableSet setWithCapacity:orig.count];
-    for (UIScene *s in orig) {
-        if (!HBIsCarPlaySceneObj(s)) [filtered addObject:s];
-    }
-    return filtered;
-}
-
-- (NSSet<UISceneSession *> *)openSessions {
-    NSSet<UISceneSession *> *orig = %orig;
-    if (!HBNavBypassShouldActivate() || orig.count == 0) return orig;
-    NSMutableSet *filtered = [NSMutableSet setWithCapacity:orig.count];
-    for (UISceneSession *s in orig) {
-        if (!HBIsCarPlaySceneObj(s)) [filtered addObject:s];
-    }
-    return filtered;
 }
 
 %end
@@ -475,6 +490,14 @@ static BOOL HBIsCarPlaySceneObj(id sceneOrSession) {
     return %orig;
 }
 
+- (void)setSessionObserver:(id)observer {
+    if (HBNavBypassShouldActivate()) {
+        %orig(nil);
+        return;
+    }
+    %orig;
+}
+
 - (void)addSessionObserver:(id)observer {
     if (HBNavBypassShouldActivate()) return;
     %orig;
@@ -484,42 +507,10 @@ static BOOL HBIsCarPlaySceneObj(id sceneOrSession) {
 
 %end
 
-%group NavAppCPSceneHooks
-
-%hook CPTemplateApplicationScene
-
-- (void)setDelegate:(id)delegate {
-    if (HBNavBypassShouldActivate()) {
-        %orig(nil);
-        return;
-    }
-    %orig;
-}
-
-%end
-
-%end
-
-%group NavAppCPDashSceneHooks
-
-%hook CPTemplateApplicationDashboardScene
-
-- (void)setDelegate:(id)delegate {
-    if (HBNavBypassShouldActivate()) {
-        %orig(nil);
-        return;
-    }
-    %orig;
-}
-
-%end
-
-%end
-
 // Kiến trúc chuẩn CarPlayEnable:
-// - SpringBoard: chạy giao diện chia màn hình HoBang (UIRootSceneWindow) + FBSceneManager chiếu mọi app iPhone 60 FPS!
+// - SpringBoard: chạy giao diện chia màn hình HoBang (UIRootSceneWindow) + FBApplicationUpdateScenesTransaction chạy ngầm hoàn toàn!
 // - CarPlayApp: chỉ mở khóa danh sách app CarPlay (không tạo cửa sổ chồng chéo).
-// - Google Maps / Waze / Vietmap: ẩn tín hiệu CarPlay để dẫn đường 3D trực tiếp ngay trong ô chia màn hình HoBang!
+// - Google Maps / Waze / Vietmap: vô hiệu hóa riêng CarPlay delegate & CARSessionStatus -> dẫn đường 3D trực tiếp không bao giờ đen màn!
 %ctor {
     @autoreleasepool {
         @try {
@@ -551,12 +542,14 @@ static BOOL HBIsCarPlaySceneObj(id sceneOrSession) {
                 if (objc_getClass("CARSessionStatus")) {
                     %init(NavAppCARSessionHooks);
                 }
-                if (objc_getClass("CPTemplateApplicationScene")) {
-                    %init(NavAppCPSceneHooks);
-                }
-                if (objc_getClass("CPTemplateApplicationDashboardScene")) {
-                    %init(NavAppCPDashSceneHooks);
-                }
+                HBNeutralizeCarPlaySceneDelegatesInNavApp();
+                [[NSNotificationCenter defaultCenter]
+                    addObserverForName:UIApplicationDidFinishLaunchingNotification
+                                object:nil
+                                 queue:[NSOperationQueue mainQueue]
+                            usingBlock:^(NSNotification *note) {
+                                HBNeutralizeCarPlaySceneDelegatesInNavApp();
+                            }];
             } else if (isSpringBoard) {
                 if (objc_getClass("SBSuspendedUnderLockManager")) {
                     %init(SpringBoardLockHooks);

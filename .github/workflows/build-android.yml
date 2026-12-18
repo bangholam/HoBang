@@ -37,7 +37,7 @@ jobs:
       - name: Compute auto-increment version
         run: |
           VER_CODE=$((150 + GITHUB_RUN_NUMBER))
-          VER_NAME="1.5.${GITHUB_RUN_NUMBER}"
+          VER_NAME="1.6.${GITHUB_RUN_NUMBER}"
           echo "HOBANG_VERSION_CODE=${VER_CODE}" >> $GITHUB_ENV
           echo "HOBANG_VERSION_NAME=${VER_NAME}" >> $GITHUB_ENV
           echo "Building Android HoBang v${VER_NAME} (code ${VER_CODE})"

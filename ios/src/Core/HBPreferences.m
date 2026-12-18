@@ -130,6 +130,14 @@ static void HBPreferencesDarwinCallback(CFNotificationCenterRef center,
     _deepSleepEnabled = [[self val:kHBPrefDeepSleep inDict:dict def:@YES] boolValue];
     _autoParkingPinEnabled = [[self val:kHBPrefAutoParkingPin inDict:dict def:@YES] boolValue];
     _antiFreezeWatchdog = [[self val:kHBPrefAntiFreeze inDict:dict def:@YES] boolValue];
+    _showSplashScreen = [[self val:kHBPrefShowSplash inDict:dict def:@YES] boolValue];
+    _swipeRightAllAppsEnabled = [[self val:kHBPrefSwipeRightApps inDict:dict def:@YES] boolValue];
+    _showDockBar = [[self val:kHBPrefShowDockBar inDict:dict def:@YES] boolValue];
+    _showClockAndBattery = [[self val:kHBPrefShowClockBattery inDict:dict def:@YES] boolValue];
+    _showVoiceButton = [[self val:kHBPrefShowVoiceBtn inDict:dict def:@YES] boolValue];
+    _showLockButton = [[self val:kHBPrefShowLockBtn inDict:dict def:@YES] boolValue];
+    _wallpaperEnabled = [[self val:kHBPrefWallpaperEnabled inDict:dict def:@NO] boolValue];
+    _wallpaperDimLevel = MIN(85, MAX(0, [[self val:kHBPrefWallpaperDim inDict:dict def:@(45)] integerValue]));
 
     NSArray *apps = dict[kHBPrefEnabledApps];
     _enabledApps = [apps isKindOfClass:[NSArray class]] ? [apps copy] : @[
@@ -184,6 +192,14 @@ static void HBPreferencesDarwinCallback(CFNotificationCenterRef center,
     dict[kHBPrefDeepSleep] = @(_deepSleepEnabled);
     dict[kHBPrefAutoParkingPin] = @(_autoParkingPinEnabled);
     dict[kHBPrefAntiFreeze] = @(_antiFreezeWatchdog);
+    dict[kHBPrefShowSplash] = @(_showSplashScreen);
+    dict[kHBPrefSwipeRightApps] = @(_swipeRightAllAppsEnabled);
+    dict[kHBPrefShowDockBar] = @(_showDockBar);
+    dict[kHBPrefShowClockBattery] = @(_showClockAndBattery);
+    dict[kHBPrefShowVoiceBtn] = @(_showVoiceButton);
+    dict[kHBPrefShowLockBtn] = @(_showLockButton);
+    dict[kHBPrefWallpaperEnabled] = @(_wallpaperEnabled);
+    dict[kHBPrefWallpaperDim] = @(_wallpaperDimLevel);
     dict[kHBPrefEnabledApps] = _enabledApps ?: @[];
     dict[kHBPrefPaneApps] = _paneApps ?: @[@"", @"", @"", @""];
     dict[kHBPrefPaneScales] = _paneScales ?: @[@1.0, @1.0, @1.0, @1.0];
@@ -199,6 +215,14 @@ static void HBPreferencesDarwinCallback(CFNotificationCenterRef center,
         NULL,
         YES
     );
+}
+
+- (nullable UIImage *)loadCustomWallpaperImage {
+    if (!self.wallpaperEnabled) return nil;
+    if (![[NSFileManager defaultManager] fileExistsAtPath:kHBWallpaperFilePath]) return nil;
+    NSData *data = [NSData dataWithContentsOfFile:kHBWallpaperFilePath];
+    if (!data || data.length == 0) return nil;
+    return [UIImage imageWithData:data];
 }
 
 - (BOOL)isLowRAMOptimizationActive {

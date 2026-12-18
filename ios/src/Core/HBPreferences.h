@@ -47,6 +47,14 @@ extern NSNotificationName const HBPreferencesDidChangeNotification;
 @property (nonatomic, assign) BOOL deepSleepEnabled;
 @property (nonatomic, assign) BOOL autoParkingPinEnabled;
 @property (nonatomic, assign) BOOL antiFreezeWatchdog;
+@property (nonatomic, assign) BOOL showSplashScreen;
+@property (nonatomic, assign) BOOL swipeRightAllAppsEnabled;
+@property (nonatomic, assign) BOOL showDockBar;
+@property (nonatomic, assign) BOOL showClockAndBattery;
+@property (nonatomic, assign) BOOL showVoiceButton;
+@property (nonatomic, assign) BOOL showLockButton;
+@property (nonatomic, assign) BOOL wallpaperEnabled;
+@property (nonatomic, assign) NSInteger wallpaperDimLevel;
 
 @property (nonatomic, copy) NSArray<NSString *> *enabledApps;
 @property (nonatomic, copy) NSArray<NSString *> *paneApps;
@@ -84,6 +92,7 @@ extern NSNotificationName const HBPreferencesDidChangeNotification;
 // Sao lưu & Khôi phục JSON
 - (NSString *)exportToJSONString;
 - (BOOL)importFromJSONString:(NSString *)jsonString;
+- (nullable UIImage *)loadCustomWallpaperImage;
 
 @end
 

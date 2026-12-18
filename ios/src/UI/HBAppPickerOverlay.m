@@ -2,6 +2,7 @@
 #import "Core/HBPreferences.h"
 #import "HoBangPrivateHeaders.h"
 #import <objc/runtime.h>
+#import <objc/message.h>
 
 @implementation HBAppEntry
 @end
@@ -47,13 +48,14 @@
 
 @end
 
-@interface HBAppPickerOverlay () <UICollectionViewDataSource, UICollectionViewDelegate>
+@interface HBAppPickerOverlay () <UICollectionViewDataSource, UICollectionViewDelegate, UIGestureRecognizerDelegate>
 @property (nonatomic, strong) UIView *backdropView;
 @property (nonatomic, strong) UIView *panelView;
 @property (nonatomic, strong) UILabel *titleLabel;
 @property (nonatomic, strong) UISegmentedControl *paneSegment;
 @property (nonatomic, strong) UIButton *closeButton;
 @property (nonatomic, strong) UICollectionView *collectionView;
+@property (nonatomic, strong) UIPanGestureRecognizer *closePan;
 @property (nonatomic, strong) NSArray<HBAppEntry *> *apps;
 @property (nonatomic, strong) NSCache<NSString *, UIImage *> *iconCache;
 @property (nonatomic, assign) BOOL drawerStyle;
@@ -70,7 +72,7 @@
         _visiblePaneCount = 1;
 
         _iconCache = [[NSCache alloc] init];
-        _iconCache.countLimit = 60;
+        _iconCache.countLimit = [HBPreferences sharedInstance].isLowRAMOptimizationActive ? 80 : 200;
 
         _backdropView = [[UIView alloc] initWithFrame:self.bounds];
         _backdropView.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
@@ -85,12 +87,14 @@
         _panelView.layer.borderColor = [UIColor colorWithRed:0.18 green:0.22 blue:0.32 alpha:1.0].CGColor;
         [self addSubview:_panelView];
 
-        // Vuốt từ trái sang phải (→) trên ngăn kéo để đóng mượt theo tay
-        UIPanGestureRecognizer *closePan = [[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector(onDrawerDismissPan:)];
-        [_panelView addGestureRecognizer:closePan];
+        // Vuốt từ trái sang phải (→) trên ngăn kéo để đóng mượt theo tay (KHÔNG chặn cuộn dọc danh sách app!)
+        _closePan = [[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector(onDrawerDismissPan:)];
+        _closePan.delegate = self;
+        [_panelView addGestureRecognizer:_closePan];
 
         UISwipeGestureRecognizer *swipeRight = [[UISwipeGestureRecognizer alloc] initWithTarget:self action:@selector(onCloseTapped)];
         swipeRight.direction = UISwipeGestureRecognizerDirectionRight;
+        swipeRight.delegate = self;
         [self addGestureRecognizer:swipeRight];
 
         _titleLabel = [[UILabel alloc] initWithFrame:CGRectZero];
@@ -127,12 +131,25 @@
 
         _collectionView = [[UICollectionView alloc] initWithFrame:CGRectZero collectionViewLayout:layout];
         _collectionView.backgroundColor = [UIColor clearColor];
+        _collectionView.showsVerticalScrollIndicator = YES;
+        _collectionView.indicatorStyle = UIScrollViewIndicatorStyleWhite;
+        _collectionView.alwaysBounceVertical = YES;
         _collectionView.dataSource = self;
         _collectionView.delegate = self;
         [_collectionView registerClass:[HBAppCell class] forCellWithReuseIdentifier:@"HBAppCell"];
         [_panelView addSubview:_collectionView];
     }
     return self;
+}
+
+- (BOOL)gestureRecognizerShouldBegin:(UIGestureRecognizer *)g {
+    if (g == self.closePan) {
+        if (!self.drawerStyle) return NO;
+        CGPoint v = [self.closePan velocityInView:self.panelView];
+        // Chỉ nhận kéo ngang sang phải (>40pt/s, ngang > 1.5x dọc) để cuộn dọc xem hết ứng dụng luôn mượt 100%!
+        return (v.x > 40.0 && fabs(v.x) > fabs(v.y) * 1.5);
+    }
+    return YES;
 }
 
 - (void)layoutSubviews {
@@ -165,55 +182,164 @@
     _collectionView.frame = CGRectMake(4.0, 44.0, pw - 8.0, ph - 48.0);
 }
 
+static BOOL HBShouldExcludeInternalBundleID(NSString *bid) {
+    if (bid.length == 0) return YES;
+    if ([bid hasPrefix:@"com.apple.springboard"] ||
+        [bid hasPrefix:@"com.apple.CarPlay"] ||
+        [bid hasPrefix:@"com.apple.internal"] ||
+        [bid hasPrefix:@"com.apple.Diagnostics"] ||
+        [bid hasPrefix:@"com.apple.Setup"] ||
+        [bid hasPrefix:@"com.apple.PurpleBuddy"] ||
+        [bid hasPrefix:@"com.apple.SharingViewService"] ||
+        [bid hasPrefix:@"com.apple.InCallService"] ||
+        [bid hasPrefix:@"com.apple.Siri"] ||
+        [bid hasPrefix:@"com.apple.Spotlight"] ||
+        [bid hasPrefix:@"com.apple.WebSheet"] ||
+        [bid hasPrefix:@"com.apple.CoreAuthUI"] ||
+        [bid hasPrefix:@"com.apple.PosterBoard"] ||
+        [bid hasPrefix:@"com.apple.chronod"] ||
+        [bid hasPrefix:@"com.apple.ScreenTimeUnlock"] ||
+        [bid hasPrefix:@"com.apple.DDActionsService"] ||
+        [bid hasPrefix:@"com.apple.CheckerBoard"] ||
+        [bid hasPrefix:@"com.apple.HeadBoard"] ||
+        [bid hasPrefix:@"com.apple.DemoApp"] ||
+        [bid hasPrefix:@"com.apple.fieldtest"] ||
+        [bid hasPrefix:@"com.apple.MobileReplayer"] ||
+        [bid hasPrefix:@"com.apple.MediaRemoteUI"] ||
+        [bid hasPrefix:@"com.apple.ScreenshotServicesService"] ||
+        [bid hasPrefix:@"com.apple.SleepLockScreen"] ||
+        [bid hasPrefix:@"com.apple.CTCarrierSpaceAuth"] ||
+        [bid hasPrefix:@"com.apple.AccountAuthenticationDialog"] ||
+        [bid hasPrefix:@"com.apple.ContinuityCapture"] ||
+        [bid hasPrefix:@"com.apple.FMPasscode"] ||
+        [bid hasPrefix:@"com.apple.PrintKit"] ||
+        [bid hasPrefix:@"com.apple.MailCompositionService"] ||
+        [bid hasPrefix:@"com.apple.AssetViewer"] ||
+        [bid hasPrefix:@"com.apple.CloudKit"] ||
+        [bid hasPrefix:@"com.apple.HashtagImages"] ||
+        [bid hasPrefix:@"com.apple.CredentialSharingUI"] ||
+        [bid hasPrefix:@"com.apple.RemoteiCloudQuotaUI"] ||
+        [bid hasPrefix:@"com.apple.GameCenterUI"]) {
+        return YES;
+    }
+    if ([bid hasPrefix:@"com.apple."] &&
+        ([bid hasSuffix:@"ViewService"] || [bid hasSuffix:@"UIService"] || [bid hasSuffix:@"Service"])) {
+        return YES;
+    }
+    return NO;
+}
+
 - (void)loadAppsShowingAll:(BOOL)showAll {
     HBPreferences *prefs = [HBPreferences sharedInstance];
-    NSMutableArray<HBAppEntry *> *list = [NSMutableArray array];
+    NSMutableDictionary<NSString *, HBAppEntry *> *byBundleID = [NSMutableDictionary dictionary];
 
-    NSSet *usefulSystem = [NSSet setWithArray:@[
-        @"com.apple.Maps",
-        @"com.apple.Music",
-        @"com.apple.mobilephone",
-        @"com.apple.MobileSMS",
-        @"com.apple.podcasts",
-        @"com.apple.mobilesafari",
-        @"com.apple.weather",
-        @"com.apple.mobilecal"
-    ]];
-
+    // 1. Nguồn 1 (Chính xác nhất trong SpringBoard): SBApplicationController.sharedInstance.allApplications
+    //    Lấy ĐẦY ĐỦ 100% ứng dụng hiển thị trên Màn hình chính iPhone (App Store, TrollStore, Sileo, Jailbreak, Apple!)
     @try {
-        Class lsClass = objc_getClass("LSApplicationWorkspace");
-        NSArray<LSApplicationProxy *> *proxies = nil;
-        if (lsClass && [lsClass respondsToSelector:@selector(defaultWorkspace)]) {
-            LSApplicationWorkspace *ws = [lsClass defaultWorkspace];
-            if ([ws respondsToSelector:@selector(allInstalledApplications)]) proxies = [ws allInstalledApplications];
-            else if ([ws respondsToSelector:@selector(allApplications)]) proxies = [ws allApplications];
-        }
+        Class sbCtrlCls = objc_getClass("SBApplicationController");
+        SEL sharedSel = NSSelectorFromString(@"sharedInstance");
+        SEL allAppsSel = NSSelectorFromString(@"allApplications");
+        if (sbCtrlCls && [sbCtrlCls respondsToSelector:sharedSel]) {
+            id ctrl = ((id (*)(id, SEL))objc_msgSend)(sbCtrlCls, sharedSel);
+            if (ctrl && [ctrl respondsToSelector:allAppsSel]) {
+                NSArray *sbApps = ((id (*)(id, SEL))objc_msgSend)(ctrl, allAppsSel);
+                for (id sbApp in sbApps) {
+                    @try {
+                        NSString *bid = [sbApp respondsToSelector:@selector(bundleIdentifier)]
+                            ? ((id (*)(id, SEL))objc_msgSend)(sbApp, @selector(bundleIdentifier))
+                            : nil;
+                        if (![bid isKindOfClass:[NSString class]] || HBShouldExcludeInternalBundleID(bid)) continue;
 
-        for (LSApplicationProxy *p in proxies) {
-            NSString *bid = nil;
-            if ([p respondsToSelector:@selector(applicationIdentifier)]) bid = p.applicationIdentifier;
-            else if ([p respondsToSelector:@selector(bundleIdentifier)]) bid = p.bundleIdentifier;
-            if (bid.length == 0) continue;
-            if ([p respondsToSelector:@selector(appTags)] && [p.appTags containsObject:@"hidden"]) continue;
-            if ([bid hasPrefix:@"com.apple.springboard"] || [bid hasPrefix:@"com.apple.CarPlay"]) continue;
+                        if ([sbApp respondsToSelector:NSSelectorFromString(@"isHidden")]) {
+                            BOOL hidden = ((BOOL (*)(id, SEL))objc_msgSend)(sbApp, NSSelectorFromString(@"isHidden"));
+                            if (hidden) continue;
+                        }
+                        if ([sbApp respondsToSelector:NSSelectorFromString(@"info")]) {
+                            id info = ((id (*)(id, SEL))objc_msgSend)(sbApp, NSSelectorFromString(@"info"));
+                            if (info && [info respondsToSelector:NSSelectorFromString(@"tags")]) {
+                                NSArray *tags = ((id (*)(id, SEL))objc_msgSend)(info, NSSelectorFromString(@"tags"));
+                                if ([tags isKindOfClass:[NSArray class]] && ([tags containsObject:@"hidden"] || [tags containsObject:@"SBInternalAppTag"])) continue;
+                            }
+                        }
 
-            if (showAll) {
-                NSString *appType = [p respondsToSelector:@selector(applicationType)] ? p.applicationType : @"User";
-                BOOL isSystem = [appType isKindOfClass:[NSString class]] && [appType isEqualToString:@"System"];
-                if (isSystem && ![usefulSystem containsObject:bid]) continue;
-            } else {
-                if (![prefs isAppEnabledForCarPlay:bid]) continue;
+                        NSString *name = nil;
+                        if ([sbApp respondsToSelector:NSSelectorFromString(@"displayName")]) {
+                            name = ((id (*)(id, SEL))objc_msgSend)(sbApp, NSSelectorFromString(@"displayName"));
+                        }
+                        if (![name isKindOfClass:[NSString class]] || name.length == 0) name = bid;
+
+                        if (!showAll && ![prefs isAppEnabledForCarPlay:bid]) continue;
+
+                        HBAppEntry *e = [[HBAppEntry alloc] init];
+                        e.bundleIdentifier = bid;
+                        e.displayName = name;
+                        byBundleID[bid] = e;
+                    } @catch (NSException *inner) {}
+                }
             }
-
-            HBAppEntry *e = [[HBAppEntry alloc] init];
-            e.bundleIdentifier = bid;
-            e.displayName = ([p respondsToSelector:@selector(localizedName)] && p.localizedName.length > 0) ? p.localizedName : bid;
-            [list addObject:e];
         }
     } @catch (NSException *e) {
-        NSLog(@"[HoBang] loadApps error: %@", e);
+        NSLog(@"[HoBang] SBApplicationController scan error: %@", e);
     }
 
+    // 2. Nguồn 2 (Gộp thêm từ LaunchServices): allApplications + allInstalledApplications
+    //    Đảm bảo KHÔNG sót bất kỳ app User, TrollStore, ESign, Sileo hay app hệ thống có thể mở nào!
+    @try {
+        Class lsClass = objc_getClass("LSApplicationWorkspace");
+        if (lsClass && [lsClass respondsToSelector:@selector(defaultWorkspace)]) {
+            LSApplicationWorkspace *ws = [lsClass defaultWorkspace];
+            NSMutableArray *allProxies = [NSMutableArray array];
+            if ([ws respondsToSelector:@selector(allApplications)]) {
+                NSArray *a = [ws allApplications];
+                if (a.count > 0) [allProxies addObjectsFromArray:a];
+            }
+            if ([ws respondsToSelector:@selector(allInstalledApplications)]) {
+                NSArray *b = [ws allInstalledApplications];
+                if (b.count > 0) [allProxies addObjectsFromArray:b];
+            }
+
+            for (LSApplicationProxy *p in allProxies) {
+                @try {
+                    NSString *bid = nil;
+                    if ([p respondsToSelector:@selector(applicationIdentifier)]) bid = p.applicationIdentifier;
+                    else if ([p respondsToSelector:@selector(bundleIdentifier)]) bid = p.bundleIdentifier;
+                    if (![bid isKindOfClass:[NSString class]] || HBShouldExcludeInternalBundleID(bid)) continue;
+                    if (byBundleID[bid] != nil) continue;
+
+                    NSArray *tags = [p respondsToSelector:@selector(appTags)] ? p.appTags : nil;
+                    if ([tags isKindOfClass:[NSArray class]] && ([tags containsObject:@"hidden"] || [tags containsObject:@"SBInternalAppTag"])) continue;
+
+                    if ([p respondsToSelector:NSSelectorFromString(@"isLaunchProhibited")]) {
+                        BOOL prohibited = ((BOOL (*)(id, SEL))objc_msgSend)(p, NSSelectorFromString(@"isLaunchProhibited"));
+                        if (prohibited) continue;
+                    }
+                    if ([p respondsToSelector:NSSelectorFromString(@"isPlaceholder")]) {
+                        BOOL placeholder = ((BOOL (*)(id, SEL))objc_msgSend)(p, NSSelectorFromString(@"isPlaceholder"));
+                        if (placeholder) continue;
+                    }
+
+                    if (!showAll && ![prefs isAppEnabledForCarPlay:bid]) continue;
+
+                    NSString *name = nil;
+                    if ([p respondsToSelector:@selector(localizedName)]) name = p.localizedName;
+                    if ((![name isKindOfClass:[NSString class]] || name.length == 0) &&
+                        [p respondsToSelector:NSSelectorFromString(@"itemName")]) {
+                        name = ((id (*)(id, SEL))objc_msgSend)(p, NSSelectorFromString(@"itemName"));
+                    }
+                    if (![name isKindOfClass:[NSString class]] || name.length == 0) name = bid;
+
+                    HBAppEntry *e = [[HBAppEntry alloc] init];
+                    e.bundleIdentifier = bid;
+                    e.displayName = name;
+                    byBundleID[bid] = e;
+                } @catch (NSException *inner) {}
+            }
+        }
+    } @catch (NSException *e) {
+        NSLog(@"[HoBang] LSApplicationWorkspace scan error: %@", e);
+    }
+
+    NSMutableArray<HBAppEntry *> *list = [[byBundleID allValues] mutableCopy];
     NSSet<NSString *> *prioritySet = [NSSet setWithArray:(prefs.enabledApps ?: @[])];
     [list sortUsingComparator:^NSComparisonResult(HBAppEntry *a, HBAppEntry *b) {
         BOOL pa = [prioritySet containsObject:a.bundleIdentifier];
@@ -223,6 +349,11 @@
     }];
 
     self.apps = [list copy];
+    if (self.drawerStyle) {
+        _titleLabel.text = [NSString stringWithFormat:@"Tất cả ứng dụng (%lu) • Vuốt → đóng", (unsigned long)self.apps.count];
+    } else {
+        _titleLabel.text = [NSString stringWithFormat:@"Chọn app Ô %ld (%lu ứng dụng)", (long)(self.targetPaneIndex + 1), (unsigned long)self.apps.count];
+    }
     [self.collectionView reloadData];
 }
 

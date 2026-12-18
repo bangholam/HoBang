@@ -325,8 +325,8 @@ static const CGFloat kHBPaneSpacing = 7.0;
         CABasicAnimation *anim = [CABasicAnimation animationWithKeyPath:@"locations"];
         anim.fromValue = @[@(-0.4), @(-0.2), @(0.0)];
         anim.toValue = @[@(1.0), @(1.2), @(1.4)];
-        anim.duration = 1.15;
-        anim.repeatCount = 2;
+        anim.duration = 1.45;
+        anim.repeatCount = HUGE_VALF;
         anim.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseInEaseOut];
         [shimmer addAnimation:anim forKey:@"hbGoldShimmer"];
     }
@@ -334,9 +334,16 @@ static const CGFloat kHBPaneSpacing = 7.0;
     self.splashOverlay = splash;
     [self.view addSubview:splash];
 
+    // Thời lượng hiển thị thương hiệu (mặc định 3.5 giây + 0.55 giây mờ dần ≈ 4 giây; chạm để bỏ qua ngay)
+    double holdSec = prefs.splashDurationSeconds;
+    if (holdSec < 1.5 || holdSec > 8.0) holdSec = 3.5;
+
     __weak typeof(self) weakSelf = self;
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.6 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-        [weakSelf dismissSplash];
+    __weak UIView *weakSplash = splash;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(holdSec * (double)NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        if (weakSelf && weakSplash && weakSelf.splashOverlay == weakSplash) {
+            [weakSelf dismissSplash];
+        }
     });
 }
 
@@ -344,10 +351,10 @@ static const CGFloat kHBPaneSpacing = 7.0;
     if (!self.splashOverlay) return;
     UIView *sp = self.splashOverlay;
     self.splashOverlay = nil;
-    if ([HBPreferences sharedInstance].isLowRAMOptimizationActive) {
+    if ([HBPreferences sharedInstance].effectiveReduceMotion) {
         [sp removeFromSuperview];
     } else {
-        [UIView animateWithDuration:0.35 animations:^{
+        [UIView animateWithDuration:0.55 animations:^{
             sp.alpha = 0.0;
         } completion:^(BOOL finished) {
             [sp removeFromSuperview];

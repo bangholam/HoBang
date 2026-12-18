@@ -114,8 +114,48 @@ static const CGFloat kHBPaneSpacing = 7.0;
                                                  selector:@selector(refreshClusterDisplay)
                                                      name:UIDeviceBatteryLevelDidChangeNotification
                                                    object:nil];
+
+        // Tự động mở Full màn hình ngay lập tức khi YouTube / app video bấm nút phóng to ngang (Landscape),
+        // và tự khôi phục bố cục chia màn hình cũ khi thu nhỏ lại!
+        __weak typeof(self) weakSelf = self;
+        [HBSceneHostManager sharedInstance].onAppRequestedLandscapeFullscreen = ^(NSString *bundleID, BOOL wantsFullscreen) {
+            [weakSelf handleAppBundleID:bundleID requestedLandscapeFullscreen:wantsFullscreen];
+        };
     }
     return self;
+}
+
+- (void)handleAppBundleID:(NSString *)bundleID requestedLandscapeFullscreen:(BOOL)wantsFullscreen {
+    if (self.isMinimized || bundleID.length == 0) return;
+    HBPreferences *prefs = [HBPreferences sharedInstance];
+    if (wantsFullscreen) {
+        if (prefs.layoutMode != HBLayoutModeSingleFull) {
+            NSInteger targetIdx = -1;
+            for (NSInteger i = 0; i < 4; i++) {
+                if ([self.paneViews[i].currentBundleID isEqualToString:bundleID]) {
+                    targetIdx = i;
+                    break;
+                }
+            }
+            if (targetIdx >= 0) {
+                self.previousLayoutBeforeExpand = prefs.layoutMode;
+                self.expandedPaneIndex = targetIdx;
+                if (targetIdx != 0) [prefs swapPane:0 withPane:targetIdx];
+                [self applyLayoutMode:HBLayoutModeSingleFull resetRatio:NO];
+            }
+        } else {
+            // Đã ở chế độ 1 ô -> cập nhật lại frame ngay để full ngang 100%
+            [self layoutWorkspaceOnly];
+        }
+    } else {
+        if (prefs.layoutMode == HBLayoutModeSingleFull && self.expandedPaneIndex >= 0) {
+            if (self.expandedPaneIndex != 0) [prefs swapPane:0 withPane:self.expandedPaneIndex];
+            self.expandedPaneIndex = -1;
+            [self applyLayoutMode:self.previousLayoutBeforeExpand resetRatio:NO];
+        } else {
+            [self layoutWorkspaceOnly];
+        }
+    }
 }
 
 - (void)dealloc {
@@ -246,7 +286,7 @@ static const CGFloat kHBPaneSpacing = 7.0;
     [self.view addSubview:_restorePillButton];
 }
 
-#pragma mark - CarPlay Splash Screen (Bắt buộc 7 giây • Logo thương hiệu + hiệu ứng tải vào ứng dụng)
+#pragma mark - CarPlay Splash Screen (Bắt buộc 6 giây • Logo thương hiệu + hiệu ứng tải vào ứng dụng)
 
 - (void)showSplashOverlay {
     HBPreferences *prefs = [HBPreferences sharedInstance];
@@ -255,7 +295,7 @@ static const CGFloat kHBPaneSpacing = 7.0;
     UIView *splash = [[UIView alloc] initWithFrame:self.view.bounds];
     splash.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     splash.backgroundColor = [UIColor colorWithRed:0.03 green:0.04 blue:0.06 alpha:1.0];
-    splash.userInteractionEnabled = YES; // Chặn chạm xuyên xuống trong 7 giây khởi động bắt buộc
+    splash.userInteractionEnabled = YES; // Chặn chạm xuyên xuống trong 6 giây khởi động bắt buộc
 
     CGFloat w = splash.bounds.size.width;
     CGFloat h = splash.bounds.size.height;
@@ -351,7 +391,7 @@ static const CGFloat kHBPaneSpacing = 7.0;
     self.splashOverlay = splash;
     [self.view addSubview:splash];
 
-    // Giai đoạn tải mượt 0% -> 32% -> 58% -> 82% -> 96% -> 100% trong đúng 7.0 giây bắt buộc
+    // Giai đoạn tải mượt 0% -> 32% -> 58% -> 82% -> 96% -> 100% trong đúng 6.0 giây bắt buộc
     __weak typeof(self) weakSelf = self;
     __weak UIView *weakSplash = splash;
     __weak UIView *weakFill = fill;
@@ -371,21 +411,21 @@ static const CGFloat kHBPaneSpacing = 7.0;
         }
     };
 
-    animateProgressTo(0.32, 1.5, @"Đang khởi động HoBang • 32%");
+    animateProgressTo(0.32, 1.2, @"Đang khởi động HoBang • 32%");
 
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.6 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-        animateProgressTo(0.58, 1.7, @"Đang kết nối hệ thống CarPlay • 58%");
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.3 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        animateProgressTo(0.58, 1.4, @"Đang kết nối hệ thống CarPlay • 58%");
     });
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(3.4 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-        animateProgressTo(0.82, 1.6, @"Đang tối ưu giao diện chia màn hình • 82%");
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(2.8 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        animateProgressTo(0.82, 1.4, @"Đang tối ưu giao diện chia màn hình • 82%");
     });
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(5.1 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-        animateProgressTo(0.96, 1.1, @"Đang tải ứng dụng của bạn • 96%");
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(4.3 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        animateProgressTo(0.96, 0.9, @"Đang tải ứng dụng của bạn • 96%");
     });
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(6.3 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(5.3 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         animateProgressTo(1.00, 0.55, @"Sẵn sàng • 100%");
     });
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(7.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(6.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         if (weakSelf && weakSplash && weakSelf.splashOverlay == weakSplash) {
             [weakSelf dismissSplash];
         }
@@ -746,8 +786,9 @@ static const CGFloat kHBPaneSpacing = 7.0;
     }
 
     CGFloat mult = prefs.uiScaleMultiplier;
-    CGFloat dockW = floor(68.0 * mult);
-    CGFloat dockH = floor(54.0 * mult);
+    // Thu gọn thanh Dock điều khiển còn 2/3 kích thước trước đây (46pt thay vì 68pt) để nhường tối đa không gian cho ứng dụng!
+    CGFloat dockW = floor(46.0 * mult);
+    CGFloat dockH = floor(38.0 * mult);
 
     self.dockBar.hidden = !prefs.showDockBar;
     self.dockBar.dockPosition = prefs.dockPosition;

@@ -1,5 +1,6 @@
 package com.hobang.cardash.car
 
+import android.animation.ValueAnimator
 import android.app.Presentation
 import android.content.Context
 import android.graphics.Color
@@ -14,6 +15,7 @@ import android.util.TypedValue
 import android.view.Display
 import android.view.Gravity
 import android.view.View
+import android.view.animation.DecelerateInterpolator
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -29,10 +31,10 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * Giao diện HoBang được chiếu trực tiếp lên Surface của Android Auto qua VirtualDisplay.
- * - Khi mới mở trên màn hình zin ô tô: hiển thị màn hình chào "HoBang" (~1.2s) rồi vào giao diện chia ô.
- * - Tôn trọng vùng an toàn (visibleArea) của Android Auto để không bị thanh ActionStrip che khuất.
- * - Vẽ bằng View thuần + Vector Drawable -> cực nhẹ, mượt 60 FPS kể cả trên điện thoại cấu hình yếu.
+ * Giao diện HoBang v1.6.26 chiếu trực tiếp lên màn hình zin Android Auto qua VirtualDisplay:
+ * - Màn hình chờ thương hiệu Đồng Hồ Hiệp Anh (Hình 2) bắt buộc 6.0 giây kèm thanh loading vàng kim 0% -> 100%.
+ * - Hỗ trợ ảnh nền mặc định tím-indigo hoặc ảnh nền cá nhân từ thư viện ảnh + ô chia trong mờ tinh tế.
+ * - Thanh trạng thái trong suốt hoặc nền đậm đồng bộ theo cài đặt Dock.
  */
 class HoBangCarPresentation(
     outerContext: Context,
@@ -44,10 +46,17 @@ class HoBangCarPresentation(
     private lateinit var rootFrame: FrameLayout
     private lateinit var splashLayer: LinearLayout
     private lateinit var contentLayer: FrameLayout
+    private lateinit var wallpaperView: ImageView
+    private lateinit var wallpaperDimView: View
     private lateinit var statusStrip: LinearLayout
     private lateinit var speedClockLabel: TextView
     private lateinit var nowPlayingLabel: TextView
     private lateinit var workspaceFrame: FrameLayout
+
+    private var splashProgressFill: View? = null
+    private var splashStageLabel: TextView? = null
+    private var splashTrackW: Int = 240
+    private val splashAnimators = ArrayList<ValueAnimator>()
 
     private val paneCards = ArrayList<LinearLayout>(4)
     private val paneRectsInRoot = ArrayList<Rect>(4)
@@ -72,7 +81,6 @@ class HoBangCarPresentation(
             setBackgroundColor(palette.bg)
         }
 
-        // Lớp nội dung chia ô chính
         contentLayer = FrameLayout(context).apply {
             layoutParams = FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
@@ -80,20 +88,37 @@ class HoBangCarPresentation(
             )
         }
 
-        // Thanh thông tin siêu mỏng ở mép dưới (Đồng hồ + Tốc độ GPS + Bài đang phát)
+        // Ảnh nền mặc định / cá nhân đằng sau toàn bộ khung chia màn hình
+        wallpaperView = ImageView(context).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            )
+        }
+        wallpaperDimView = View(context).apply {
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            )
+        }
+        contentLayer.addView(wallpaperView)
+        contentLayer.addView(wallpaperDimView)
+
+        // Thanh thông tin siêu mảnh ở mép dưới (Đồng hồ + Tốc độ GPS + Bài đang phát)
         statusStrip = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(12), dp(4), dp(12), dp(4))
+            setPadding(dp(12), dp(3), dp(12), dp(3))
         }
 
         speedClockLabel = TextView(context).apply {
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
             typeface = Typeface.DEFAULT_BOLD
         }
 
         nowPlayingLabel = TextView(context).apply {
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
             gravity = Gravity.END
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
@@ -117,66 +142,120 @@ class HoBangCarPresentation(
         contentLayer.addView(statusStrip)
         rootFrame.addView(contentLayer)
 
-        // Lớp màn hình chào "HoBang" khi vừa mở trên màn hình zin ô tô
+        // Màn hình chờ thương hiệu bắt buộc 6.0 giây trên màn hình ô tô
         splashLayer = buildSplashLayer()
         rootFrame.addView(splashLayer)
 
         setContentView(rootFrame)
         refreshUi()
-
-        // Hiện màn hình chào HoBang 1.2 giây rồi chuyển mượt vào bảng chia ô
-        handler.postDelayed({
-            dismissSplash()
-        }, 1200L)
+        startMandatorySplashSequence()
     }
 
     private fun buildSplashLayer(): LinearLayout {
-        val palette = prefs.currentPalette()
+        val bgDark = Color.parseColor("#07090F")
+        val goldBright = Color.parseColor("#F5DF9A")
+        val goldMid = Color.parseColor("#D4AF37")
+        splashTrackW = dp(240)
+
         return LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setBackgroundColor(palette.bg)
+            setBackgroundColor(bgDark)
+            setPadding(dp(24), dp(16), dp(24), dp(16))
             layoutParams = FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.MATCH_PARENT
             )
 
             addView(ImageView(context).apply {
-                setImageResource(R.drawable.ic_hobang_logo)
-                layoutParams = LinearLayout.LayoutParams(dp(72), dp(72)).apply {
-                    bottomMargin = dp(12)
+                setImageResource(R.drawable.hobang_splash_logo)
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                adjustViewBounds = true
+                layoutParams = LinearLayout.LayoutParams(dp(260), dp(136)).apply {
+                    bottomMargin = dp(8)
                 }
             })
 
             addView(TextView(context).apply {
                 text = "HoBang"
-                setTextColor(palette.textPrimary)
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 36f)
+                setTextColor(goldBright)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 28f)
                 typeface = Typeface.create("sans-serif-light", Typeface.BOLD)
-                letterSpacing = 0.16f
+                letterSpacing = 0.2f
                 gravity = Gravity.CENTER
             })
 
             addView(View(context).apply {
                 background = GradientDrawable(
                     GradientDrawable.Orientation.LEFT_RIGHT,
-                    intArrayOf(Color.TRANSPARENT, palette.accent, Color.TRANSPARENT)
+                    intArrayOf(Color.TRANSPARENT, goldMid, goldBright, goldMid, Color.TRANSPARENT)
                 )
                 layoutParams = LinearLayout.LayoutParams(dp(180), dp(2)).apply {
-                    topMargin = dp(8)
-                    bottomMargin = dp(8)
+                    topMargin = dp(6)
+                    bottomMargin = dp(12)
                 }
             })
 
-            addView(TextView(context).apply {
-                text = "ANDROID AUTO  •  CAR COCKPIT"
-                setTextColor(palette.textSecondary)
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
-                typeface = Typeface.DEFAULT_BOLD
-                letterSpacing = 0.14f
+            val track = FrameLayout(context).apply {
+                background = GradientDrawable().apply {
+                    setColor(Color.parseColor("#22FFFFFF"))
+                    cornerRadius = dp(4).toFloat()
+                    setStroke(dp(1), Color.parseColor("#40D4AF37"))
+                }
+                layoutParams = LinearLayout.LayoutParams(splashTrackW, dp(6)).apply {
+                    bottomMargin = dp(8)
+                }
+            }
+            val fill = View(context).apply {
+                background = GradientDrawable(
+                    GradientDrawable.Orientation.LEFT_RIGHT,
+                    intArrayOf(Color.parseColor("#B58922"), goldMid, goldBright)
+                ).apply {
+                    cornerRadius = dp(4).toFloat()
+                }
+                layoutParams = FrameLayout.LayoutParams(dp(8), FrameLayout.LayoutParams.MATCH_PARENT)
+            }
+            track.addView(fill)
+            splashProgressFill = fill
+            addView(track)
+
+            val label = TextView(context).apply {
+                text = "Đang khởi động HoBang • 0%"
+                setTextColor(goldBright)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
+                typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
                 gravity = Gravity.CENTER
-            })
+            }
+            splashStageLabel = label
+            addView(label)
         }
+    }
+
+    private fun startMandatorySplashSequence() {
+        fun animateTo(pct: Int, durationMs: Long, text: String) {
+            splashStageLabel?.text = text
+            val fill = splashProgressFill ?: return
+            val startW = fill.layoutParams.width
+            val endW = ((splashTrackW * pct) / 100f).toInt().coerceIn(dp(8), splashTrackW)
+            val anim = ValueAnimator.ofInt(startW, endW).apply {
+                duration = durationMs
+                interpolator = DecelerateInterpolator()
+                addUpdateListener { a ->
+                    val lp = fill.layoutParams
+                    lp.width = a.animatedValue as Int
+                    fill.layoutParams = lp
+                }
+                start()
+            }
+            splashAnimators.add(anim)
+        }
+
+        handler.postDelayed({ animateTo(32, 950L, "Đang khởi động HoBang • 32%") }, 250L)
+        handler.postDelayed({ animateTo(58, 1150L, "Đang kết nối hệ thống xe • 58%") }, 1450L)
+        handler.postDelayed({ animateTo(82, 1200L, "Đang tối ưu giao diện chia màn hình • 82%") }, 2800L)
+        handler.postDelayed({ animateTo(96, 1000L, "Đang tải ứng dụng của bạn • 96%") }, 4200L)
+        handler.postDelayed({ animateTo(100, 480L, "Sẵn sàng • 100%") }, 5350L)
+        handler.postDelayed({ dismissSplash() }, 6000L)
     }
 
     private fun buildPaneCard(index: Int): LinearLayout {
@@ -219,7 +298,13 @@ class HoBangCarPresentation(
     fun dismissSplash() {
         if (splashDismissed) return
         splashDismissed = true
-        splashLayer.visibility = View.GONE
+        for (a in splashAnimators) a.cancel()
+        splashAnimators.clear()
+        splashLayer.animate()
+            .alpha(0f)
+            .setDuration(280L)
+            .withEndAction { splashLayer.visibility = View.GONE }
+            .start()
     }
 
     fun updateVisibleArea(visibleArea: Rect, totalW: Int, totalH: Int) {
@@ -276,17 +361,34 @@ class HoBangCarPresentation(
         val palette = prefs.currentPalette()
         rootFrame.setBackgroundColor(palette.bg)
         contentLayer.setBackgroundColor(palette.bg)
-        statusStrip.setBackgroundColor(palette.dockBg)
-        updateStatusBarText()
 
         val displayMetrics = context.resources.displayMetrics
         val totalW = displayMetrics.widthPixels.coerceAtLeast(320)
         val totalH = displayMetrics.heightPixels.coerceAtLeast(200)
 
+        // Cập nhật ảnh nền mặc định / cá nhân
+        val wp = prefs.loadWallpaperBitmap(totalW, totalH)
+        wallpaperView.setImageBitmap(wp)
+        val dimAlpha = if (prefs.hasActiveCustomWallpaper()) {
+            (prefs.wallpaperDimLevel * 255 / 100).coerceIn(0, 210)
+        } else {
+            42
+        }
+        wallpaperDimView.setBackgroundColor(Color.argb(dimAlpha, 0, 0, 0))
+
+        // Thanh trạng thái trong suốt hoặc nền đậm
+        val stripBg = if (prefs.dockTransparent) {
+            if (palette.isLight) Color.argb(110, 245, 247, 251) else Color.argb(78, 8, 12, 22)
+        } else {
+            palette.dockBg
+        }
+        statusStrip.setBackgroundColor(stripBg)
+        updateStatusBarText()
+
         val leftPad = visibleInsets.left + dp(8)
         val topPad = visibleInsets.top + dp(8)
         val rightPad = visibleInsets.right + dp(8)
-        val bottomBarH = dp(32)
+        val bottomBarH = dp(26)
         val bottomPad = visibleInsets.bottom + bottomBarH + dp(6)
 
         statusStrip.layoutParams = FrameLayout.LayoutParams(
@@ -316,6 +418,12 @@ class HoBangCarPresentation(
 
         paneRectsInRoot.clear()
 
+        val cardSurface = if (palette.isLight) {
+            Color.argb(185, Color.red(palette.surface), Color.green(palette.surface), Color.blue(palette.surface))
+        } else {
+            Color.argb(128, Color.red(palette.surface), Color.green(palette.surface), Color.blue(palette.surface))
+        }
+
         for (i in 0 until 4) {
             val card = paneCards[i]
             if (i < computed.paneRects.size) {
@@ -329,7 +437,7 @@ class HoBangCarPresentation(
 
                 val borderCol = if (i == 0) palette.accent else palette.border
                 card.background = GradientDrawable().apply {
-                    setColor(palette.surface)
+                    setColor(cardSurface)
                     cornerRadius = dp(16).toFloat()
                     setStroke(dp(1), borderCol)
                 }
@@ -361,12 +469,10 @@ class HoBangCarPresentation(
 
     /**
      * Xử lý tọa độ chạm từ SurfaceCallback.onClick(x, y) trên màn hình zin ô tô.
+     * Bỏ qua chạm trong 6.0 giây màn hình chờ thương hiệu bắt buộc.
      */
     fun handleSurfaceClick(x: Float, y: Float) {
-        if (!splashDismissed) {
-            dismissSplash()
-            return
-        }
+        if (!splashDismissed) return
         val ix = x.toInt()
         val iy = y.toInt()
         for (i in paneRectsInRoot.indices) {
@@ -377,11 +483,8 @@ class HoBangCarPresentation(
         }
     }
 
-    /**
-     * Xử lý kéo ngang/dọc trên màn hình ô tô để chỉnh tỷ lệ chia ô trực tiếp.
-     */
     fun handleSurfaceScroll(distanceX: Float, distanceY: Float) {
-        if (prefs.layoutLocked) return
+        if (!splashDismissed || prefs.layoutLocked) return
         val mode = activeLayoutMode()
         if (mode == LayoutMode.SINGLE_FULL) return
 
@@ -394,6 +497,8 @@ class HoBangCarPresentation(
     }
 
     override fun dismiss() {
+        for (a in splashAnimators) a.cancel()
+        splashAnimators.clear()
         handler.removeCallbacksAndMessages(null)
         super.dismiss()
     }

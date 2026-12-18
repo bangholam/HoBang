@@ -17,6 +17,9 @@ if ! ls "$DIST_DIR"/*.deb >/dev/null 2>&1; then
 fi
 
 cp "$DIST_DIR"/*.deb "$REPO_DIR/debs/"
+if [ -f "$ROOT_DIR/CydiaIcon.png" ]; then
+  cp "$ROOT_DIR/CydiaIcon.png" "$REPO_DIR/CydiaIcon.png"
+fi
 
 cd "$REPO_DIR"
 

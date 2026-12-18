@@ -105,14 +105,15 @@
 }
 
 - (UIButton *)makeSymbolButton:(NSString *)symbol pointSize:(CGFloat)pt {
-    UIButton *btn = [UIButton buttonWithType:UIButtonTypeSystem];
+    UIButton *btn = [UIButton buttonWithType:UIButtonTypeCustom];
     UIImageSymbolConfiguration *cfg = [UIImageSymbolConfiguration configurationWithPointSize:pt weight:UIImageSymbolWeightSemibold];
     UIImage *img = [UIImage systemImageNamed:symbol withConfiguration:cfg];
     if (!img) {
         img = [UIImage systemImageNamed:@"circle.fill" withConfiguration:cfg];
     }
-    [btn setImage:img forState:UIControlStateNormal];
+    [btn setImage:[img imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate] forState:UIControlStateNormal];
     btn.layer.cornerRadius = 11.0;
+    btn.clipsToBounds = YES;
     return btn;
 }
 

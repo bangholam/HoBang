@@ -167,10 +167,17 @@ static const CGFloat kHBPaneSpacing = 7.0;
     _hudPill.hidden = YES;
     [_workspaceView addSubview:_hudPill];
 
-    // Thanh Dock
+    // Thanh Dock (vuốt sang phải trên Dock hoặc mép trái để hiện tất cả ứng dụng!)
     _dockBar = [[HBDockBar alloc] initWithFrame:CGRectZero];
     _dockBar.delegate = self;
+    UISwipeGestureRecognizer *dockSwipeRight = [[UISwipeGestureRecognizer alloc] initWithTarget:self action:@selector(onSwipeRightForAllApps:)];
+    dockSwipeRight.direction = UISwipeGestureRecognizerDirectionRight;
+    [_dockBar addGestureRecognizer:dockSwipeRight];
     [self.view addSubview:_dockBar];
+
+    UISwipeGestureRecognizer *viewSwipeRight = [[UISwipeGestureRecognizer alloc] initWithTarget:self action:@selector(onSwipeRightForAllApps:)];
+    viewSwipeRight.direction = UISwipeGestureRecognizerDirectionRight;
+    [self.view addGestureRecognizer:viewSwipeRight];
 
     // Nút tròn nổi "HB" khi thu nhỏ về CarPlay gốc
     _restorePillButton = [UIButton buttonWithType:UIButtonTypeCustom];
@@ -738,11 +745,77 @@ static const CGFloat kHBPaneSpacing = 7.0;
     if (g.state == UIGestureRecognizerStateBegan) {
         self.edgeStartVal = [[HBDriverAssist sharedInstance] currentScreenBrightness];
     } else if (g.state == UIGestureRecognizerStateChanged) {
-        CGFloat dy = -[g translationInView:self.workspaceView].y;
-        CGFloat target = MIN(1.0, MAX(0.08, self.edgeStartVal + dy / 240.0));
-        [[HBDriverAssist sharedInstance] setScreenBrightness:target];
-        [self showHudMessage:[NSString stringWithFormat:@"Độ sáng: %ld%%", (long)llround(target * 100.0)]];
+        CGPoint tr = [g translationInView:self.workspaceView];
+        // Vuốt ngang sang phải từ mép trái -> mở ngăn kéo Tất cả ứng dụng
+        if (tr.x > 46.0 && fabs(tr.x) > fabs(tr.y) * 1.4) {
+            g.enabled = NO;
+            g.enabled = YES;
+            [self openAllAppsDrawerAnimated:YES];
+            return;
+        }
+        if (fabs(tr.y) > fabs(tr.x)) {
+            CGFloat dy = -tr.y;
+            CGFloat target = MIN(1.0, MAX(0.08, self.edgeStartVal + dy / 240.0));
+            [[HBDriverAssist sharedInstance] setScreenBrightness:target];
+            [self showHudMessage:[NSString stringWithFormat:@"Độ sáng: %ld%%", (long)llround(target * 100.0)]];
+        }
     }
+}
+
+- (void)onSwipeRightForAllApps:(UISwipeGestureRecognizer *)g {
+    if (self.isMinimized || self.appPickerOverlay != nil) return;
+    [self openAllAppsDrawerAnimated:YES];
+}
+
+- (void)openAllAppsDrawerAnimated:(BOOL)animated {
+    [self dismissOverlays];
+    HBPreferences *prefs = [HBPreferences sharedInstance];
+    HBLayoutMode activeMode = prefs.layoutMode;
+    NSInteger maxPanes = prefs.effectiveMaxActivePanes;
+    if ([HBLayoutEngine paneCountForLayout:activeMode] > maxPanes) {
+        activeMode = (maxPanes <= 1) ? HBLayoutModeSingleFull : HBLayoutModeSplitHorizontal;
+    }
+    NSInteger visibleCount = [HBLayoutEngine paneCountForLayout:activeMode];
+    NSInteger defaultPane = 0;
+    for (NSInteger i = 0; i < visibleCount; i++) {
+        if (self.paneViews[i].currentBundleID.length == 0) {
+            defaultPane = i;
+            break;
+        }
+    }
+
+    HBAppPickerOverlay *drawer = [[HBAppPickerOverlay alloc] initWithFrame:self.view.bounds];
+    drawer.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    [drawer reloadAllInstalledAppsForPaneIndex:defaultPane visiblePaneCount:visibleCount];
+
+    __weak typeof(self) weakSelf = self;
+    drawer.onSelectAppForPane = ^(NSString *bid, NSString *name, NSInteger paneIdx) {
+        __strong typeof(weakSelf) s = weakSelf;
+        if (!s) return;
+        [s dismissOverlays];
+        if (paneIdx >= 0 && paneIdx < 4) {
+            HBPreferences *p = [HBPreferences sharedInstance];
+            [p setBundleID:bid forPaneIndex:paneIdx];
+            [p recordCurrentAsRecentSetup];
+            [s loadBundleID:bid intoPane:s.paneViews[paneIdx]];
+        }
+    };
+    drawer.onCancel = ^{
+        __strong typeof(weakSelf) s = weakSelf;
+        if (!s) return;
+        HBAppPickerOverlay *cur = s.appPickerOverlay;
+        if (cur) {
+            [cur dismissAnimatedWithCompletion:^{
+                [s dismissOverlays];
+            }];
+        } else {
+            [s dismissOverlays];
+        }
+    };
+
+    self.appPickerOverlay = drawer;
+    [self.view addSubview:drawer];
+    [drawer presentAnimatedFromLeft:animated];
 }
 
 - (void)onEdgeRightPan:(UIPanGestureRecognizer *)g {

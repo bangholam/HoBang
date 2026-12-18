@@ -6,6 +6,15 @@
 
 static NSString *const kHBPresenterPrefix = @"com.hobang.presenter.";
 
+static BOOL HBIsIOS16Runtime(void) {
+    static BOOL is16 = NO;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        is16 = ([NSProcessInfo processInfo].operatingSystemVersion.majorVersion == 16);
+    });
+    return is16;
+}
+
 static void HBUnblankDisplayServicesIfAvailable(void) {
     static int (*fn)(int) = NULL;
     static dispatch_once_t onceToken;
@@ -537,6 +546,10 @@ static void HBUnblankDisplayServicesIfAvailable(void) {
                             self.onAppRequestedLandscapeFullscreen(bidCopy, nowLandscape);
                         }
                     });
+                    // Trên iOS khác 16: chờ khung phóng to toàn màn hình xong rồi mới cập nhật frame/orientation 1 lần để không bị giật xoay ngang trong ô nhỏ
+                    if (!HBIsIOS16Runtime()) {
+                        continue;
+                    }
                 }
             }
 
@@ -569,16 +582,24 @@ static void HBUnblankDisplayServicesIfAvailable(void) {
     presView.layer.anchorPoint = CGPointMake(0.5, 0.5);
     presView.center = CGPointMake(cSize.width * 0.5, cSize.height * 0.5);
 
-    if (orientation == UIInterfaceOrientationLandscapeRight) {
-        // FrontBoard xuất buffer dọc (vf.height x vf.width) với nội dung xoay +90° -> xoay ngược -90° + scale kín 100% khung ngang!
-        presView.bounds = CGRectMake(0, 0, vf.size.height, vf.size.width);
-        presView.transform = CGAffineTransformConcat(CGAffineTransformMakeRotation(-M_PI_2), CGAffineTransformMakeScale(sx, sy));
-    } else if (orientation == UIInterfaceOrientationLandscapeLeft) {
-        presView.bounds = CGRectMake(0, 0, vf.size.height, vf.size.width);
-        presView.transform = CGAffineTransformConcat(CGAffineTransformMakeRotation(M_PI_2), CGAffineTransformMakeScale(sx, sy));
+    if (HBIsIOS16Runtime()) {
+        // Giữ nguyên 100% logic đã ổn định trên iOS 16: FrontBoard xuất buffer dọc chưa xoay -> xoay ngược ±90° + scale kín khung
+        if (orientation == UIInterfaceOrientationLandscapeRight) {
+            presView.bounds = CGRectMake(0, 0, vf.size.height, vf.size.width);
+            presView.transform = CGAffineTransformConcat(CGAffineTransformMakeRotation(-M_PI_2), CGAffineTransformMakeScale(sx, sy));
+        } else if (orientation == UIInterfaceOrientationLandscapeLeft) {
+            presView.bounds = CGRectMake(0, 0, vf.size.height, vf.size.width);
+            presView.transform = CGAffineTransformConcat(CGAffineTransformMakeRotation(M_PI_2), CGAffineTransformMakeScale(sx, sy));
+        } else {
+            presView.bounds = CGRectMake(0, 0, vf.size.width, vf.size.height);
+            presView.transform = CGAffineTransformMakeScale(sx, sy);
+        }
     } else {
+        // Trên iOS 13-15 và iOS 17-18: _UIScenePresentationView / _UISceneLayerHostContainerView đã TỰ xoay ngược về thẳng đứng (0°)
+        // khi settings.interfaceOrientation là Landscape -> KHÔNG xoay thêm ±90° (tránh xoay kép & bị cắt nửa màn hình!)
         presView.bounds = CGRectMake(0, 0, vf.size.width, vf.size.height);
         presView.transform = CGAffineTransformMakeScale(sx, sy);
+        [presView setNeedsLayout];
     }
     presView.userInteractionEnabled = YES;
 }
@@ -628,6 +649,20 @@ static void HBUnblankDisplayServicesIfAvailable(void) {
                 if ([appS respondsToSelector:@selector(setStatusBarDisabled:)]) appS.statusBarDisabled = YES;
                 if ([appS respondsToSelector:@selector(setDeactivationReasons:)]) appS.deactivationReasons = 0;
                 if ([appS respondsToSelector:@selector(setIdleModeEnabled:)]) appS.idleModeEnabled = NO;
+                if (!HBIsIOS16Runtime()) {
+                    // Đồng bộ deviceOrientation & interfaceOrientationMode cho iOS 13-15 / 17-18 để YouTube nhận full ngang tức thì
+                    SEL devOrientSel = NSSelectorFromString(@"setDeviceOrientation:");
+                    if ([appS respondsToSelector:devOrientSel]) {
+                        UIDeviceOrientation devO = UIDeviceOrientationPortrait;
+                        if (safeOrient == UIInterfaceOrientationLandscapeRight) devO = UIDeviceOrientationLandscapeLeft;
+                        else if (safeOrient == UIInterfaceOrientationLandscapeLeft) devO = UIDeviceOrientationLandscapeRight;
+                        ((void (*)(id, SEL, UIDeviceOrientation))objc_msgSend)(appS, devOrientSel, devO);
+                    }
+                    SEL modeSel = NSSelectorFromString(@"setInterfaceOrientationMode:");
+                    if ([appS respondsToSelector:modeSel]) {
+                        ((void (*)(id, SEL, NSInteger))objc_msgSend)(appS, modeSel, 2);
+                    }
+                }
             }
         } @catch (NSException *e) {
             NSLog(@"[HoBang] applySceneSettings mutate error: %@", e);
@@ -726,7 +761,7 @@ static void HBUnblankDisplayServicesIfAvailable(void) {
                 if ([presenter respondsToSelector:@selector(modifyPresentationContext:)]) {
                     [presenter modifyPresentationContext:^(UIMutableScenePresentationContext *ctx) {
                         if ([ctx respondsToSelector:@selector(setAppearanceStyle:)]) ctx.appearanceStyle = 2;
-                        if ([ctx respondsToSelector:@selector(setClippingDisabled:)]) ctx.clippingDisabled = NO;
+                        if ([ctx respondsToSelector:@selector(setClippingDisabled:)]) ctx.clippingDisabled = !HBIsIOS16Runtime();
                         if ([ctx respondsToSelector:@selector(setBackgroundColorWhileHosting:)]) ctx.backgroundColorWhileHosting = [UIColor blackColor];
                     }];
                 }
@@ -780,16 +815,17 @@ static void HBUnblankDisplayServicesIfAvailable(void) {
     HBHostedScene *rec = self.hostedScenes[bundleID];
     if (!rec || !rec.scene) return;
     CGFloat clampedUser = MIN(1.25, MAX(0.65, scale));
+    UIInterfaceOrientation orient = [self desiredOrientationForScene:rec.scene];
     if (fabs(rec.lastAppliedFrame.size.width - targetFrame.size.width) < 2.0 &&
         fabs(rec.lastAppliedFrame.size.height - targetFrame.size.height) < 2.0 &&
-        fabs(rec.lastAppliedScale - clampedUser) < 0.01) return;
+        fabs(rec.lastAppliedScale - clampedUser) < 0.01 &&
+        rec.appliedOrientation == orient) return;
 
     rec.lastAppliedFrame = targetFrame;
     rec.lastAppliedScale = clampedUser;
     CGFloat effScale = [self effectiveScaleForContainerSize:targetFrame.size userScale:clampedUser];
     CGRect vf = CGRectMake(0, 0, MAX(320.0, floor(targetFrame.size.width / effScale)), MAX(320.0, floor(targetFrame.size.height / effScale)));
     rec.lastVirtualFrame = vf;
-    UIInterfaceOrientation orient = [self desiredOrientationForScene:rec.scene];
     rec.appliedOrientation = orient;
     [self applySceneSettings:rec.scene frame:vf orientation:orient displayConfig:[self mainDisplayConfig] foreground:YES];
     if (rec.hostedView) {

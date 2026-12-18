@@ -1,7 +1,7 @@
 {
-  "versionCode": 157,
-  "versionName": "1.5.7",
+  "versionCode": 161,
+  "versionName": "1.5.11",
   "apkUrl": "https://github.com/bangholam/HoBang/releases/latest/download/HoBang.apk",
-  "notes": "Add Android v1.6.26 brand icons, splash logo, and default wallpaper ",
-  "updatedAt": "2026-12-18 06:26 UTC"
+  "notes": "Sync AppPrefs with v1.6.26 wallpaper, transparent dock, and recent apps ",
+  "updatedAt": "2026-12-18 06:28 UTC"
 }

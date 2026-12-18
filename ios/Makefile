@@ -1,5 +1,5 @@
 # HoBang for iOS (Jailbreak CarPlay Tweak - Sileo)
-# Rootless (iOS 15-18: Dopamine / palera1n): TARGET 15.0 + LLVM 19 arm64e PAC DA
+# Rootless (iOS 15-18: Dopamine / palera1n): TARGET 15.0 + arm64e ObjC PAC DA signing
 # Rootful  (iOS 13-14: checkra1n / unc0ver / Taurine): TARGET 13.0
 
 ifeq ($(THEOS_PACKAGE_SCHEME),rootless)
@@ -31,7 +31,7 @@ HoBang_FILES = \
 	src/UI/HBDashboardController.m
 
 HoBang_CFLAGS = -fobjc-arc -Iinclude -Isrc
-HoBang_FRAMEWORKS = UIKit Foundation CoreGraphics QuartzCore
+HoBang_FRAMEWORKS = UIKit Foundation CoreGraphics QuartzCore ImageIO
 
 include $(THEOS_MAKE_PATH)/tweak.mk
 

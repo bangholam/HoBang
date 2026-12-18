@@ -3,6 +3,7 @@
 #import "HoBangPrivateHeaders.h"
 #import <CoreFoundation/CoreFoundation.h>
 #import <objc/runtime.h>
+#import <objc/message.h>
 
 @interface HBPrefsAppEntry : NSObject
 @property (nonatomic, copy) NSString *bundleID;
@@ -92,10 +93,10 @@
     self.navigationItem.hidesSearchBarWhenScrolling = NO;
     self.definesPresentationContext = YES;
 
-    self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:@"Bỏ hết"
+    self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:@"Chọn hết"
                                                                               style:UIBarButtonItemStylePlain
                                                                              target:self
-                                                                             action:@selector(clearAllSelection)];
+                                                                             action:@selector(toggleSelectAllApps)];
 
     [self loadInstalledAppsAsync];
 }
@@ -103,30 +104,31 @@
 - (void)loadInstalledAppsAsync {
     __weak typeof(self) weakSelf = self;
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
-        NSMutableArray<HBPrefsAppEntry *> *list = [NSMutableArray array];
+        NSMutableDictionary<NSString *, HBPrefsAppEntry *> *byBid = [NSMutableDictionary dictionary];
         @try {
             Class wsCls = objc_getClass("LSApplicationWorkspace");
             if (wsCls && [wsCls respondsToSelector:@selector(defaultWorkspace)]) {
                 LSApplicationWorkspace *ws = [wsCls defaultWorkspace];
-                NSArray *proxies = nil;
+                NSMutableArray *allProxies = [NSMutableArray array];
+                if ([ws respondsToSelector:@selector(allApplications)]) {
+                    NSArray *a = [ws allApplications];
+                    if (a.count > 0) [allProxies addObjectsFromArray:a];
+                }
                 if ([ws respondsToSelector:@selector(allInstalledApplications)]) {
-                    proxies = [ws allInstalledApplications];
-                } else if ([ws respondsToSelector:@selector(allApplications)]) {
-                    proxies = [ws allApplications];
+                    NSArray *b = [ws allInstalledApplications];
+                    if (b.count > 0) [allProxies addObjectsFromArray:b];
+                }
+                SEL byTypeSel = NSSelectorFromString(@"applicationsOfType:");
+                if ([ws respondsToSelector:byTypeSel]) {
+                    for (NSUInteger t = 0; t <= 1; t++) {
+                        NSArray *arr = ((id (*)(id, SEL, NSUInteger))objc_msgSend)(ws, byTypeSel, t);
+                        if ([arr isKindOfClass:[NSArray class]] && arr.count > 0) {
+                            [allProxies addObjectsFromArray:arr];
+                        }
+                    }
                 }
 
-                NSSet *usefulSystem = [NSSet setWithArray:@[
-                    @"com.apple.Maps",
-                    @"com.apple.Music",
-                    @"com.apple.mobilephone",
-                    @"com.apple.MobileSMS",
-                    @"com.apple.podcasts",
-                    @"com.apple.mobilesafari",
-                    @"com.apple.weather",
-                    @"com.apple.mobilecal"
-                ]];
-
-                for (LSApplicationProxy *proxy in proxies) {
+                for (LSApplicationProxy *proxy in allProxies) {
                     @try {
                         NSString *bid = nil;
                         if ([proxy respondsToSelector:@selector(applicationIdentifier)]) {
@@ -135,40 +137,74 @@
                             bid = [proxy bundleIdentifier];
                         }
                         if (![bid isKindOfClass:[NSString class]] || bid.length == 0) continue;
+                        if (byBid[bid] != nil) continue;
 
                         NSArray *tags = [proxy respondsToSelector:@selector(appTags)] ? [proxy appTags] : nil;
-                        if ([tags isKindOfClass:[NSArray class]] && [tags containsObject:@"hidden"]) continue;
-                        if ([bid hasPrefix:@"com.apple.springboard"] || [bid hasPrefix:@"com.apple.CarPlay"]) continue;
+                        if ([tags isKindOfClass:[NSArray class]] && ([tags containsObject:@"hidden"] || [tags containsObject:@"SBInternalAppTag"])) continue;
+
+                        if ([proxy respondsToSelector:NSSelectorFromString(@"isLaunchProhibited")]) {
+                            BOOL prohibited = ((BOOL (*)(id, SEL))objc_msgSend)(proxy, NSSelectorFromString(@"isLaunchProhibited"));
+                            if (prohibited) continue;
+                        }
+                        if ([proxy respondsToSelector:NSSelectorFromString(@"isPlaceholder")]) {
+                            BOOL placeholder = ((BOOL (*)(id, SEL))objc_msgSend)(proxy, NSSelectorFromString(@"isPlaceholder"));
+                            if (placeholder) continue;
+                        }
+
+                        if ([bid hasPrefix:@"com.apple.springboard"] ||
+                            [bid hasPrefix:@"com.apple.CarPlay"] ||
+                            [bid hasPrefix:@"com.apple.internal"] ||
+                            [bid hasPrefix:@"com.apple.Diagnostics"] ||
+                            [bid hasPrefix:@"com.apple.Setup"] ||
+                            [bid hasPrefix:@"com.apple.PurpleBuddy"] ||
+                            [bid hasPrefix:@"com.apple.InCallService"] ||
+                            [bid hasPrefix:@"com.apple.Siri"] ||
+                            [bid hasPrefix:@"com.apple.Spotlight"] ||
+                            [bid hasPrefix:@"com.apple.WebSheet"] ||
+                            [bid hasPrefix:@"com.apple.CoreAuthUI"] ||
+                            [bid hasPrefix:@"com.apple.PosterBoard"] ||
+                            [bid hasPrefix:@"com.apple.chronod"] ||
+                            [bid hasPrefix:@"com.apple.CheckerBoard"] ||
+                            [bid hasPrefix:@"com.apple.HeadBoard"] ||
+                            [bid hasPrefix:@"com.apple.DemoApp"] ||
+                            [bid hasPrefix:@"com.apple.fieldtest"] ||
+                            ([bid hasPrefix:@"com.apple."] && ([bid hasSuffix:@"ViewService"] || [bid hasSuffix:@"UIService"] || [bid hasSuffix:@"Service"]))) {
+                            continue;
+                        }
 
                         NSString *name = nil;
                         if ([proxy respondsToSelector:@selector(localizedName)]) {
                             name = [proxy localizedName];
                         }
+                        if ((![name isKindOfClass:[NSString class]] || name.length == 0) &&
+                            [proxy respondsToSelector:NSSelectorFromString(@"itemName")]) {
+                            name = ((id (*)(id, SEL))objc_msgSend)(proxy, NSSelectorFromString(@"itemName"));
+                        }
                         if (![name isKindOfClass:[NSString class]] || name.length == 0) name = bid;
 
                         NSString *appType = [proxy respondsToSelector:@selector(applicationType)] ? [proxy applicationType] : @"User";
                         BOOL isSystem = [appType isKindOfClass:[NSString class]] && [appType isEqualToString:@"System"];
-                        if (isSystem && ![usefulSystem containsObject:bid]) continue;
 
                         HBPrefsAppEntry *entry = [[HBPrefsAppEntry alloc] init];
                         entry.bundleID = bid;
                         entry.displayName = name;
                         entry.isSystemApp = isSystem;
-                        [list addObject:entry];
+                        byBid[bid] = entry;
                     } @catch (NSException *inner) {}
                 }
-
-                NSSet<NSString *> *selectedSnapshot = [weakSelf.selectedBundleIDs copy];
-                [list sortUsingComparator:^NSComparisonResult(HBPrefsAppEntry *a, HBPrefsAppEntry *b) {
-                    BOOL selA = [selectedSnapshot containsObject:a.bundleID];
-                    BOOL selB = [selectedSnapshot containsObject:b.bundleID];
-                    if (selA != selB) return selA ? NSOrderedAscending : NSOrderedDescending;
-                    return [a.displayName localizedCaseInsensitiveCompare:b.displayName];
-                }];
             }
         } @catch (NSException *e) {
             NSLog(@"[HoBangPrefs] loadInstalledAppsAsync error: %@", e);
         }
+
+        NSMutableArray<HBPrefsAppEntry *> *list = [[byBid allValues] mutableCopy];
+        NSSet<NSString *> *selectedSnapshot = [weakSelf.selectedBundleIDs copy];
+        [list sortUsingComparator:^NSComparisonResult(HBPrefsAppEntry *a, HBPrefsAppEntry *b) {
+            BOOL selA = [selectedSnapshot containsObject:a.bundleID];
+            BOOL selB = [selectedSnapshot containsObject:b.bundleID];
+            if (selA != selB) return selA ? NSOrderedAscending : NSOrderedDescending;
+            return [a.displayName localizedCaseInsensitiveCompare:b.displayName];
+        }];
 
         dispatch_async(dispatch_get_main_queue(), ^{
             __strong typeof(weakSelf) strongSelf = weakSelf;
@@ -176,9 +212,30 @@
             [strongSelf.spinner stopAnimating];
             strongSelf.allApps = list;
             strongSelf.filteredApps = list;
+            strongSelf.title = [NSString stringWithFormat:@"Ứng dụng (%lu)", (unsigned long)list.count];
+            [strongSelf updateRightBarButtonTitle];
             [strongSelf.tableView reloadData];
         });
     });
+}
+
+- (void)updateRightBarButtonTitle {
+    BOOL allSelected = (self.allApps.count > 0 && self.selectedBundleIDs.count >= self.allApps.count);
+    self.navigationItem.rightBarButtonItem.title = allSelected ? @"Bỏ hết" : @"Chọn hết";
+}
+
+- (void)toggleSelectAllApps {
+    BOOL allSelected = (self.allApps.count > 0 && self.selectedBundleIDs.count >= self.allApps.count);
+    if (allSelected) {
+        [self.selectedBundleIDs removeAllObjects];
+    } else {
+        for (HBPrefsAppEntry *e in self.allApps) {
+            if (e.bundleID.length > 0) [self.selectedBundleIDs addObject:e.bundleID];
+        }
+    }
+    [self saveSelection];
+    [self updateRightBarButtonTitle];
+    [self.tableView reloadData];
 }
 
 - (void)saveSelection {

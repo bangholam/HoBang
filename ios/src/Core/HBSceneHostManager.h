@@ -27,6 +27,7 @@ NS_ASSUME_NONNULL_BEGIN
                  completion:(void (^_Nullable)(BOOL success))completion;
 
 - (void)updateFrame:(CGRect)targetFrame scale:(CGFloat)scale forBundleID:(NSString *)bundleID;
+- (void)setAllScenesPaused:(BOOL)paused;
 - (void)detachAppWithBundleID:(NSString *)bundleID suspendProcess:(BOOL)suspend;
 - (void)handleLowMemoryKeepPrimaryBundleID:(nullable NSString *)primaryBundleID;
 - (void)detachAllApps;

@@ -55,6 +55,7 @@ extern NSNotificationName const HBPreferencesDidChangeNotification;
 @property (nonatomic, assign) BOOL showLockButton;
 @property (nonatomic, assign) BOOL wallpaperEnabled;
 @property (nonatomic, assign) NSInteger wallpaperDimLevel;
+@property (nonatomic, assign) BOOL reduceMotion;
 
 @property (nonatomic, copy) NSArray<NSString *> *enabledApps;
 @property (nonatomic, copy) NSArray<NSString *> *paneApps;
@@ -62,6 +63,7 @@ extern NSNotificationName const HBPreferencesDidChangeNotification;
 @property (nonatomic, copy) NSArray<NSDictionary *> *recentSetups;
 
 @property (nonatomic, readonly) BOOL isLowRAMOptimizationActive;
+@property (nonatomic, readonly) BOOL effectiveReduceMotion;
 @property (nonatomic, readonly) NSInteger effectiveMaxActivePanes;
 @property (nonatomic, readonly) NSUInteger deviceRAMMB;
 @property (nonatomic, readonly) BOOL isLightThemeActiveNow;
@@ -93,6 +95,8 @@ extern NSNotificationName const HBPreferencesDidChangeNotification;
 - (NSString *)exportToJSONString;
 - (BOOL)importFromJSONString:(NSString *)jsonString;
 - (nullable UIImage *)loadCustomWallpaperImage;
+- (nullable UIImage *)loadCustomWallpaperImageForTargetSize:(CGSize)targetSize;
+- (void)clearWallpaperCache;
 
 @end
 

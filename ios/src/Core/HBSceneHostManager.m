@@ -30,6 +30,7 @@ static void HBUnblankDisplayServicesIfAvailable(void) {
 @property (nonatomic, strong, nullable) FBSDisplayConfiguration *carDisplayConfig;
 @property (nonatomic, strong, nullable) NSTimer *keepAliveTimer;
 @property (nonatomic, assign) NSUInteger presenterSeq;
+@property (nonatomic, assign) BOOL scenesPaused;
 @end
 
 @implementation HBSceneHostManager
@@ -328,22 +329,40 @@ static void HBUnblankDisplayServicesIfAvailable(void) {
 }
 
 - (void)startKeepAliveTimerIfNeeded {
-    if (self.keepAliveTimer || self.hostedScenes.count == 0) return;
+    // Chỉ bật timer giữ foreground khi đang hiển thị từ 2 ô trở lên và không ở trạng thái nghỉ
+    if (self.keepAliveTimer || self.scenesPaused || self.hostedScenes.count < 2) return;
     __weak typeof(self) weakSelf = self;
-    self.keepAliveTimer = [NSTimer scheduledTimerWithTimeInterval:1.2 repeats:YES block:^(NSTimer *timer) {
+    self.keepAliveTimer = [NSTimer scheduledTimerWithTimeInterval:1.5 repeats:YES block:^(NSTimer *timer) {
         [weakSelf enforceAllHostedScenesForegroundAndAligned];
     }];
 }
 
 - (void)stopKeepAliveTimerIfIdle {
-    if (self.hostedScenes.count == 0 && self.keepAliveTimer) {
+    if ((self.scenesPaused || self.hostedScenes.count < 2) && self.keepAliveTimer) {
         [self.keepAliveTimer invalidate];
         self.keepAliveTimer = nil;
     }
 }
 
+- (void)setAllScenesPaused:(BOOL)paused {
+    if (self.scenesPaused == paused) return;
+    self.scenesPaused = paused;
+    if (paused) {
+        [self stopKeepAliveTimerIfIdle];
+        FBSDisplayConfiguration *mainCfg = [self mainDisplayConfig];
+        for (HBHostedScene *rec in [self.hostedScenes.allValues copy]) {
+            if (!rec.scene) continue;
+            CGRect vf = (rec.lastVirtualFrame.size.width >= 100.0) ? rec.lastVirtualFrame : (mainCfg ? mainCfg.bounds : [UIScreen mainScreen].bounds);
+            [self applySceneSettings:rec.scene frame:vf displayConfig:mainCfg foreground:NO];
+        }
+    } else {
+        [self enforceAllHostedScenesForegroundAndAligned];
+        [self startKeepAliveTimerIfNeeded];
+    }
+}
+
 - (void)enforceAllHostedScenesForegroundAndAligned {
-    if (self.hostedScenes.count == 0) {
+    if (self.scenesPaused || self.hostedScenes.count == 0) {
         [self stopKeepAliveTimerIfIdle];
         return;
     }

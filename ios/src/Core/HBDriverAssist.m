@@ -1,6 +1,7 @@
 #import "HBDriverAssist.h"
 #import "HoBangPrivateHeaders.h"
 #import <UIKit/UIKit.h>
+#import <QuartzCore/QuartzCore.h>
 #import <dlfcn.h>
 #import <mach/mach.h>
 #import <objc/runtime.h>
@@ -18,6 +19,8 @@ typedef void (*MRMediaRemoteGetNowPlayingInfoFn)(dispatch_queue_t queue, void (^
 @property (nonatomic, strong, nullable) UIView *hiddenVolumeView;
 @property (nonatomic, assign) CGFloat savedBrightness;
 @property (nonatomic, assign) BOOL inDeepSleep;
+@property (nonatomic, assign) CFTimeInterval stoppedSinceTime;
+@property (nonatomic, assign) BOOL gpsThrottled;
 @end
 
 @implementation HBDriverAssist
@@ -205,13 +208,34 @@ typedef void (*MRMediaRemoteGetNowPlayingInfoFn)(dispatch_queue_t queue, void (^
             self.lastLatitude = c.latitude;
             self.lastLongitude = c.longitude;
         }
-        if ([loc respondsToSelector:speedSel] && self.speedCallback) {
+        if ([loc respondsToSelector:speedSel]) {
             double spd = ((double (*)(id, SEL))objc_msgSend)(loc, speedSel);
             if (spd >= 0) {
                 NSInteger kmh = (NSInteger)llround(spd * 3.6);
-                dispatch_async(dispatch_get_main_queue(), ^{
-                    if (self.speedCallback) self.speedCallback(MAX(0, kmh));
-                });
+                // Hạ nhịp GPS khi xe dừng đèn đỏ > 15 giây để tiết kiệm CPU & pin
+                CFTimeInterval now = CACurrentMediaTime();
+                if (kmh < 2) {
+                    if (self.stoppedSinceTime <= 0) self.stoppedSinceTime = now;
+                    if (!self.gpsThrottled && (now - self.stoppedSinceTime) >= 15.0) {
+                        self.gpsThrottled = YES;
+                        if ([self.locationManager respondsToSelector:NSSelectorFromString(@"setDistanceFilter:")]) {
+                            ((void (*)(id, SEL, double))objc_msgSend)(self.locationManager, NSSelectorFromString(@"setDistanceFilter:"), 18.0);
+                        }
+                    }
+                } else {
+                    self.stoppedSinceTime = 0;
+                    if (self.gpsThrottled) {
+                        self.gpsThrottled = NO;
+                        if ([self.locationManager respondsToSelector:NSSelectorFromString(@"setDistanceFilter:")]) {
+                            ((void (*)(id, SEL, double))objc_msgSend)(self.locationManager, NSSelectorFromString(@"setDistanceFilter:"), 5.0);
+                        }
+                    }
+                }
+                if (self.speedCallback) {
+                    dispatch_async(dispatch_get_main_queue(), ^{
+                        if (self.speedCallback) self.speedCallback(MAX(0, kmh));
+                    });
+                }
             }
         }
     } @catch (NSException *e) {}

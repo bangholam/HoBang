@@ -1,6 +1,7 @@
 #import "HBPreferences.h"
 #import "HBLayoutEngine.h"
 #import <CoreFoundation/CoreFoundation.h>
+#import <ImageIO/ImageIO.h>
 
 NSNotificationName const HBPreferencesDidChangeNotification = @"HBPreferencesDidChangeNotification";
 
@@ -54,6 +55,9 @@ static void HBPreferencesDarwinCallback(CFNotificationCenterRef center,
 
 @interface HBPreferences ()
 @property (nonatomic, assign, readwrite) NSUInteger deviceRAMMB;
+@property (nonatomic, strong, nullable) UIImage *cachedWallpaperImage;
+@property (nonatomic, strong, nullable) NSDate *cachedWallpaperModDate;
+@property (nonatomic, assign) NSInteger cachedWallpaperMaxPx;
 @end
 
 @implementation HBPreferences
@@ -138,6 +142,7 @@ static void HBPreferencesDarwinCallback(CFNotificationCenterRef center,
     _showLockButton = [[self val:kHBPrefShowLockBtn inDict:dict def:@YES] boolValue];
     _wallpaperEnabled = [[self val:kHBPrefWallpaperEnabled inDict:dict def:@NO] boolValue];
     _wallpaperDimLevel = MIN(85, MAX(0, [[self val:kHBPrefWallpaperDim inDict:dict def:@(45)] integerValue]));
+    _reduceMotion = [[self val:kHBPrefReduceMotion inDict:dict def:@NO] boolValue];
 
     NSArray *apps = dict[kHBPrefEnabledApps];
     _enabledApps = [apps isKindOfClass:[NSArray class]] ? [apps copy] : @[
@@ -200,6 +205,7 @@ static void HBPreferencesDarwinCallback(CFNotificationCenterRef center,
     dict[kHBPrefShowLockBtn] = @(_showLockButton);
     dict[kHBPrefWallpaperEnabled] = @(_wallpaperEnabled);
     dict[kHBPrefWallpaperDim] = @(_wallpaperDimLevel);
+    dict[kHBPrefReduceMotion] = @(_reduceMotion);
     dict[kHBPrefEnabledApps] = _enabledApps ?: @[];
     dict[kHBPrefPaneApps] = _paneApps ?: @[@"", @"", @"", @""];
     dict[kHBPrefPaneScales] = _paneScales ?: @[@1.0, @1.0, @1.0, @1.0];
@@ -217,18 +223,78 @@ static void HBPreferencesDarwinCallback(CFNotificationCenterRef center,
     );
 }
 
+- (void)clearWallpaperCache {
+    self.cachedWallpaperImage = nil;
+    self.cachedWallpaperModDate = nil;
+    self.cachedWallpaperMaxPx = 0;
+}
+
 - (nullable UIImage *)loadCustomWallpaperImage {
-    if (!self.wallpaperEnabled) return nil;
-    if (![[NSFileManager defaultManager] fileExistsAtPath:kHBWallpaperFilePath]) return nil;
-    NSData *data = [NSData dataWithContentsOfFile:kHBWallpaperFilePath];
-    if (!data || data.length == 0) return nil;
-    return [UIImage imageWithData:data];
+    return [self loadCustomWallpaperImageForTargetSize:CGSizeMake(1024.0, 600.0)];
+}
+
+- (nullable UIImage *)loadCustomWallpaperImageForTargetSize:(CGSize)targetSize {
+    if (!self.wallpaperEnabled) {
+        [self clearWallpaperCache];
+        return nil;
+    }
+    NSFileManager *fm = [NSFileManager defaultManager];
+    if (![fm fileExistsAtPath:kHBWallpaperFilePath]) {
+        [self clearWallpaperCache];
+        return nil;
+    }
+
+    // Giới hạn kích thước giải mã đúng màn hình xe (ImageIO Downsampling -> tiết kiệm 30-50MB RAM)
+    CGFloat longest = MAX(targetSize.width, targetSize.height);
+    if (longest < 200.0) longest = 960.0;
+    CGFloat scaleCap = self.isLowRAMOptimizationActive ? 1.0 : 1.5;
+    NSInteger maxPx = (NSInteger)MIN(1600.0, MAX(640.0, floor(longest * scaleCap)));
+
+    NSDictionary *attrs = [fm attributesOfItemAtPath:kHBWallpaperFilePath error:nil];
+    NSDate *modDate = attrs[NSFileModificationDate];
+    if (self.cachedWallpaperImage &&
+        self.cachedWallpaperMaxPx == maxPx &&
+        ((!modDate && !self.cachedWallpaperModDate) || [modDate isEqualToDate:self.cachedWallpaperModDate])) {
+        return self.cachedWallpaperImage;
+    }
+
+    NSURL *fileURL = [NSURL fileURLWithPath:kHBWallpaperFilePath];
+    NSDictionary *srcOpts = @{ (__bridge NSString *)kCGImageSourceShouldCache: @NO };
+    CGImageSourceRef src = CGImageSourceCreateWithURL((__bridge CFURLRef)fileURL, (__bridge CFDictionaryRef)srcOpts);
+    UIImage *result = nil;
+    if (src) {
+        NSDictionary *thumbOpts = @{
+            (__bridge NSString *)kCGImageSourceCreateThumbnailFromImageAlways: @YES,
+            (__bridge NSString *)kCGImageSourceShouldCacheImmediately: @YES,
+            (__bridge NSString *)kCGImageSourceCreateThumbnailWithTransform: @YES,
+            (__bridge NSString *)kCGImageSourceThumbnailMaxPixelSize: @(maxPx)
+        };
+        CGImageRef cgImg = CGImageSourceCreateThumbnailAtIndex(src, 0, (__bridge CFDictionaryRef)thumbOpts);
+        if (cgImg) {
+            result = [UIImage imageWithCGImage:cgImg];
+            CGImageRelease(cgImg);
+        }
+        CFRelease(src);
+    }
+    if (!result) {
+        NSData *data = [NSData dataWithContentsOfFile:kHBWallpaperFilePath];
+        if (data.length > 0) result = [UIImage imageWithData:data];
+    }
+
+    self.cachedWallpaperImage = result;
+    self.cachedWallpaperModDate = modDate;
+    self.cachedWallpaperMaxPx = maxPx;
+    return result;
 }
 
 - (BOOL)isLowRAMOptimizationActive {
     if (_lowRAMSetting == HBLowRAMForceOn) return YES;
     if (_lowRAMSetting == HBLowRAMOff) return NO;
     return (_deviceRAMMB <= 2300);
+}
+
+- (BOOL)effectiveReduceMotion {
+    return (_reduceMotion || self.isLowRAMOptimizationActive);
 }
 
 - (NSInteger)effectiveMaxActivePanes {

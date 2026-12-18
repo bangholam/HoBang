@@ -45,6 +45,15 @@ static NSString *const kHBPrefAntiFreeze = @"antiFreezeWatchdog";
 static NSString *const kHBPrefParkLat = @"parkingLat";
 static NSString *const kHBPrefParkLon = @"parkingLon";
 static NSString *const kHBPrefParkTime = @"parkingTime";
+static NSString *const kHBPrefShowSplash = @"showSplashScreen";
+static NSString *const kHBPrefSwipeRightApps = @"swipeRightAllAppsEnabled";
+static NSString *const kHBPrefShowDockBar = @"showDockBar";
+static NSString *const kHBPrefShowClockBattery = @"showClockAndBattery";
+static NSString *const kHBPrefShowVoiceBtn = @"showVoiceButton";
+static NSString *const kHBPrefShowLockBtn = @"showLockButton";
+static NSString *const kHBPrefWallpaperEnabled = @"wallpaperEnabled";
+static NSString *const kHBPrefWallpaperDim = @"wallpaperDimLevel";
+static NSString *const kHBWallpaperFilePath = @"/var/mobile/Library/Preferences/com.hobang.carplay.wallpaper.jpg";
 
 // 6 kiểu chia màn hình chuẩn gọn gàng (đã bỏ 2 lựa chọn 65/35 và 35/65 thừa)
 typedef NS_ENUM(NSInteger, HBLayoutMode) {

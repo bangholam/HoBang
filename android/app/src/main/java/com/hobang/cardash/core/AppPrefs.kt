@@ -3,9 +3,15 @@ package com.hobang.cardash.core
 import android.app.ActivityManager
 import android.content.Context
 import android.content.SharedPreferences
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Color
+import android.net.Uri
+import com.hobang.cardash.R
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
+import java.io.FileOutputStream
 import java.util.Calendar
 
 enum class LayoutMode(
@@ -273,6 +279,149 @@ class AppPrefs(context: Context) {
         get() = UiScaleSize.fromId(prefs.getInt(KEY_UI_SCALE, UiScaleSize.STANDARD.id))
         set(value) = prefs.edit().putInt(KEY_UI_SCALE, value.id).apply()
 
+    // --- Đồng bộ tính năng HoBang v1.6.26 (Dock 3/5 trong suốt, Ảnh nền, 3 app gần nhất, Vuốt mở app) ---
+    var dockTransparent: Boolean
+        get() = prefs.getBoolean(KEY_DOCK_TRANSPARENT, true)
+        set(value) = prefs.edit().putBoolean(KEY_DOCK_TRANSPARENT, value).apply()
+
+    var showDockBar: Boolean
+        get() = prefs.getBoolean(KEY_SHOW_DOCK_BAR, true)
+        set(value) = prefs.edit().putBoolean(KEY_SHOW_DOCK_BAR, value).apply()
+
+    var showClockAndBattery: Boolean
+        get() = prefs.getBoolean(KEY_SHOW_CLOCK_BATTERY, true)
+        set(value) = prefs.edit().putBoolean(KEY_SHOW_CLOCK_BATTERY, value).apply()
+
+    var showVoiceButton: Boolean
+        get() = prefs.getBoolean(KEY_SHOW_VOICE_BTN, true)
+        set(value) = prefs.edit().putBoolean(KEY_SHOW_VOICE_BTN, value).apply()
+
+    var showLockButton: Boolean
+        get() = prefs.getBoolean(KEY_SHOW_LOCK_BTN, true)
+        set(value) = prefs.edit().putBoolean(KEY_SHOW_LOCK_BTN, value).apply()
+
+    var swipeLeftAllAppsEnabled: Boolean
+        get() = prefs.getBoolean(KEY_SWIPE_LEFT_APPS, true)
+        set(value) = prefs.edit().putBoolean(KEY_SWIPE_LEFT_APPS, value).apply()
+
+    var wallpaperEnabled: Boolean
+        get() = prefs.getBoolean(KEY_WALLPAPER_ENABLED, false)
+        set(value) = prefs.edit().putBoolean(KEY_WALLPAPER_ENABLED, value).apply()
+
+    var wallpaperDimLevel: Int
+        get() = prefs.getInt(KEY_WALLPAPER_DIM, 45).coerceIn(0, 80)
+        set(value) = prefs.edit().putInt(KEY_WALLPAPER_DIM, value.coerceIn(0, 80)).apply()
+
+    fun getRecentAppPackages(): List<String> {
+        val raw = prefs.getString(KEY_RECENT_APPS, null)
+        val result = ArrayList<String>(3)
+        if (!raw.isNullOrBlank()) {
+            for (pkg in raw.split("|")) {
+                val clean = pkg.trim()
+                if (clean.isNotEmpty() && !result.contains(clean)) {
+                    result.add(clean)
+                    if (result.size >= 3) break
+                }
+            }
+        }
+        return result
+    }
+
+    fun recordRecentApp(packageName: String?) {
+        if (packageName.isNullOrBlank()) return
+        val list = getRecentAppPackages().toMutableList()
+        list.remove(packageName)
+        list.add(0, packageName)
+        val trimmed = list.take(3)
+        prefs.edit().putString(KEY_RECENT_APPS, trimmed.joinToString("|")).apply()
+    }
+
+    fun customWallpaperFile(): File = File(appContext.filesDir, "hobang_custom_wallpaper.jpg")
+
+    fun hasActiveCustomWallpaper(): Boolean = wallpaperEnabled && customWallpaperFile().exists()
+
+    fun saveCustomWallpaperFromUri(uri: Uri): Boolean {
+        return try {
+            val cr = appContext.contentResolver
+            val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            cr.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, boundsOpts) }
+            val srcW = boundsOpts.outWidth
+            val srcH = boundsOpts.outHeight
+            if (srcW <= 0 || srcH <= 0) return false
+
+            var sample = 1
+            val maxDim = 1280
+            while ((srcW / sample) > maxDim * 2 || (srcH / sample) > maxDim * 2) {
+                sample *= 2
+            }
+            val decodeOpts = BitmapFactory.Options().apply {
+                inSampleSize = sample
+                inPreferredConfig = Bitmap.Config.RGB_565
+            }
+            val decoded = cr.openInputStream(uri)?.use {
+                BitmapFactory.decodeStream(it, null, decodeOpts)
+            } ?: return false
+
+            val outFile = customWallpaperFile()
+            FileOutputStream(outFile).use { fos ->
+                decoded.compress(Bitmap.CompressFormat.JPEG, 88, fos)
+            }
+            decoded.recycle()
+            wallpaperEnabled = true
+            clearWallpaperCache()
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    fun clearCustomWallpaper() {
+        try {
+            val f = customWallpaperFile()
+            if (f.exists()) f.delete()
+        } catch (_: Exception) {}
+        wallpaperEnabled = false
+        clearWallpaperCache()
+    }
+
+    fun loadWallpaperBitmap(targetW: Int = 1280, targetH: Int = 720): Bitmap? {
+        val custom = hasActiveCustomWallpaper()
+        val f = customWallpaperFile()
+        val cacheKey = if (custom) "custom:${f.lastModified()}" else "default"
+        if (cachedWallpaperKey == cacheKey && cachedWallpaperBitmap?.isRecycled == false) {
+            return cachedWallpaperBitmap
+        }
+        return try {
+            val reqW = targetW.coerceIn(480, 1440)
+            val reqH = targetH.coerceIn(320, 1080)
+            val bmp = if (custom) {
+                val bOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeFile(f.absolutePath, bOpts)
+                var sample = 1
+                while ((bOpts.outWidth / sample) > reqW * 2 || (bOpts.outHeight / sample) > reqH * 2) {
+                    sample *= 2
+                }
+                BitmapFactory.decodeFile(f.absolutePath, BitmapFactory.Options().apply {
+                    inSampleSize = sample
+                    inPreferredConfig = Bitmap.Config.RGB_565
+                })
+            } else {
+                BitmapFactory.decodeResource(
+                    appContext.resources,
+                    R.drawable.hobang_default_wallpaper,
+                    BitmapFactory.Options().apply { inPreferredConfig = Bitmap.Config.RGB_565 }
+                )
+            }
+            if (bmp != null) {
+                cachedWallpaperKey = cacheKey
+                cachedWallpaperBitmap = bmp
+            }
+            bmp
+        } catch (_: Exception) {
+            null
+        }
+    }
+
     // Tọa độ GPS vị trí đỗ xe cuối cùng
     fun saveParkingLocation(lat: Double, lon: Double) {
         prefs.edit()
@@ -308,6 +457,14 @@ class AppPrefs(context: Context) {
         root.put("autoStartOnCarPower", autoStartOnCarPower)
         root.put("deepSleepOnPowerOff", deepSleepOnPowerOff)
         root.put("autoParkingPinEnabled", autoParkingPinEnabled)
+        root.put("dockTransparent", dockTransparent)
+        root.put("showDockBar", showDockBar)
+        root.put("showClockAndBattery", showClockAndBattery)
+        root.put("showVoiceButton", showVoiceButton)
+        root.put("showLockButton", showLockButton)
+        root.put("swipeLeftAllAppsEnabled", swipeLeftAllAppsEnabled)
+        root.put("wallpaperEnabled", wallpaperEnabled)
+        root.put("wallpaperDimLevel", wallpaperDimLevel)
 
         val enabledArr = JSONArray()
         getEnabledPackages().forEach { enabledArr.put(it) }
@@ -348,6 +505,14 @@ class AppPrefs(context: Context) {
             if (root.has("autoStartOnCarPower")) autoStartOnCarPower = root.getBoolean("autoStartOnCarPower")
             if (root.has("deepSleepOnPowerOff")) deepSleepOnPowerOff = root.getBoolean("deepSleepOnPowerOff")
             if (root.has("autoParkingPinEnabled")) autoParkingPinEnabled = root.getBoolean("autoParkingPinEnabled")
+            if (root.has("dockTransparent")) dockTransparent = root.getBoolean("dockTransparent")
+            if (root.has("showDockBar")) showDockBar = root.getBoolean("showDockBar")
+            if (root.has("showClockAndBattery")) showClockAndBattery = root.getBoolean("showClockAndBattery")
+            if (root.has("showVoiceButton")) showVoiceButton = root.getBoolean("showVoiceButton")
+            if (root.has("showLockButton")) showLockButton = root.getBoolean("showLockButton")
+            if (root.has("swipeLeftAllAppsEnabled")) swipeLeftAllAppsEnabled = root.getBoolean("swipeLeftAllAppsEnabled")
+            if (root.has("wallpaperEnabled")) wallpaperEnabled = root.getBoolean("wallpaperEnabled")
+            if (root.has("wallpaperDimLevel")) wallpaperDimLevel = root.getInt("wallpaperDimLevel")
 
             root.optJSONArray("enabledPackages")?.let { arr ->
                 val set = HashSet<String>()
@@ -616,5 +781,24 @@ class AppPrefs(context: Context) {
         private const val KEY_PANE_PREFIX = "pane_pkg_"
         private const val KEY_PANE_SCALE_PREFIX = "pane_scale_"
         private const val KEY_PRESET_PREFIX = "preset_"
+        private const val KEY_DOCK_TRANSPARENT = "dock_transparent"
+        private const val KEY_SHOW_DOCK_BAR = "show_dock_bar"
+        private const val KEY_SHOW_CLOCK_BATTERY = "show_clock_battery"
+        private const val KEY_SHOW_VOICE_BTN = "show_voice_btn"
+        private const val KEY_SHOW_LOCK_BTN = "show_lock_btn"
+        private const val KEY_SWIPE_LEFT_APPS = "swipe_left_apps"
+        private const val KEY_WALLPAPER_ENABLED = "wallpaper_enabled"
+        private const val KEY_WALLPAPER_DIM = "wallpaper_dim"
+        private const val KEY_RECENT_APPS = "recent_app_packages"
+
+        @Volatile
+        private var cachedWallpaperKey: String? = null
+        @Volatile
+        private var cachedWallpaperBitmap: Bitmap? = null
+
+        fun clearWallpaperCache() {
+            cachedWallpaperKey = null
+            cachedWallpaperBitmap = null
+        }
     }
 }

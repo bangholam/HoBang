@@ -65,7 +65,7 @@ static const CGFloat kHBHeaderHeight = 30.0;
         [_headerView addSubview:_closeButton];
 
         _sceneContainerView = [[UIView alloc] initWithFrame:CGRectZero];
-        _sceneContainerView.backgroundColor = [UIColor blackColor];
+        _sceneContainerView.backgroundColor = [UIColor clearColor];
         _sceneContainerView.clipsToBounds = YES;
         [self addSubview:_sceneContainerView];
 
@@ -104,10 +104,11 @@ static const CGFloat kHBHeaderHeight = 30.0;
 }
 
 - (void)applyPalette:(HBThemePalette *)palette {
-    self.backgroundColor = palette.surface;
+    BOOL hasApp = (_currentBundleID.length > 0);
+    self.backgroundColor = hasApp ? palette.surface : [palette.surface colorWithAlphaComponent:0.28];
     self.layer.borderColor = (_paneIndex == 0 ? palette.accent : palette.border).CGColor;
 
-    _headerView.backgroundColor = palette.surfaceAlt;
+    _headerView.backgroundColor = [palette.surfaceAlt colorWithAlphaComponent:0.88];
     _activeDot.backgroundColor = (_paneIndex == 0) ? palette.accent : palette.textSecondary;
     _titleLabel.textColor = palette.textPrimary;
 
@@ -150,7 +151,7 @@ static const CGFloat kHBHeaderHeight = 30.0;
     _emptyAddButton.hidden = hasApp;
     _closeButton.hidden = _locked || !hasApp;
     _statusLabel.hidden = YES;
-    _sceneContainerView.backgroundColor = hasApp ? [UIColor blackColor] : [UIColor colorWithWhite:0.0 alpha:0.25];
+    _sceneContainerView.backgroundColor = hasApp ? [UIColor blackColor] : [UIColor clearColor];
 
     if (hasApp) {
         _titleLabel.text = displayName.length > 0 ? displayName : bundleID;

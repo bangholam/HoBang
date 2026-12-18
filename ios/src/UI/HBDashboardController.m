@@ -730,7 +730,8 @@ static const CGFloat kHBPaneSpacing = 7.0;
         self.wallpaperImageView.image = wallpaperImg;
         self.wallpaperImageView.hidden = NO;
         self.wallpaperDimView.hidden = NO;
-        self.wallpaperDimView.backgroundColor = [UIColor colorWithWhite:0.0 alpha:((CGFloat)prefs.wallpaperDimLevel / 100.0)];
+        CGFloat dimAlpha = prefs.hasActiveCustomWallpaper ? ((CGFloat)prefs.wallpaperDimLevel / 100.0) : 0.16;
+        self.wallpaperDimView.backgroundColor = [UIColor colorWithWhite:0.0 alpha:dimAlpha];
         self.view.backgroundColor = pal.bg;
         self.workspaceView.backgroundColor = [UIColor clearColor];
     } else {

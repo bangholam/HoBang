@@ -51,6 +51,7 @@ extern NSNotificationName const HBPreferencesDidChangeNotification;
 @property (nonatomic, assign) double splashDurationSeconds;
 @property (nonatomic, assign) BOOL swipeRightAllAppsEnabled;
 @property (nonatomic, assign) BOOL showDockBar;
+@property (nonatomic, assign) BOOL dockTransparent;
 @property (nonatomic, assign) BOOL showClockAndBattery;
 @property (nonatomic, assign) BOOL showVoiceButton;
 @property (nonatomic, assign) BOOL showLockButton;

@@ -140,6 +140,7 @@ static void HBPreferencesDarwinCallback(CFNotificationCenterRef center,
     _splashDurationSeconds = MIN(8.0, MAX(1.5, [[self val:kHBPrefSplashDuration inDict:dict def:@(3.5)] doubleValue]));
     _swipeRightAllAppsEnabled = [[self val:kHBPrefSwipeRightApps inDict:dict def:@YES] boolValue];
     _showDockBar = [[self val:kHBPrefShowDockBar inDict:dict def:@YES] boolValue];
+    _dockTransparent = [[self val:kHBPrefDockTransparent inDict:dict def:@YES] boolValue];
     _showClockAndBattery = [[self val:kHBPrefShowClockBattery inDict:dict def:@YES] boolValue];
     _showVoiceButton = [[self val:kHBPrefShowVoiceBtn inDict:dict def:@YES] boolValue];
     _showLockButton = [[self val:kHBPrefShowLockBtn inDict:dict def:@YES] boolValue];
@@ -204,6 +205,7 @@ static void HBPreferencesDarwinCallback(CFNotificationCenterRef center,
     dict[kHBPrefSplashDuration] = @(_splashDurationSeconds);
     dict[kHBPrefSwipeRightApps] = @(_swipeRightAllAppsEnabled);
     dict[kHBPrefShowDockBar] = @(_showDockBar);
+    dict[kHBPrefDockTransparent] = @(_dockTransparent);
     dict[kHBPrefShowClockBattery] = @(_showClockAndBattery);
     dict[kHBPrefShowVoiceBtn] = @(_showVoiceButton);
     dict[kHBPrefShowLockBtn] = @(_showLockButton);

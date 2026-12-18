@@ -37,6 +37,96 @@
 			<key>label</key>
 			<string>Tự mở khi cắm cáp / CarPlay không dây</string>
 		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.hobang.carplay.prefs</string>
+			<key>key</key>
+			<string>showSplashScreen</string>
+			<key>label</key>
+			<string>Hiện màn hình chào Logo khi khởi động</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.hobang.carplay.prefs</string>
+			<key>key</key>
+			<string>swipeRightAllAppsEnabled</string>
+			<key>label</key>
+			<string>Vuốt sang phải để mở tất cả ứng dụng</string>
+		</dict>
+
+		<!-- ẢNH NỀN CÁ NHÂN -->
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>label</key>
+			<string>Ảnh nền phía sau (Cá nhân hóa)</string>
+			<key>footerText</key>
+			<string>Chọn bất kỳ ảnh nào từ Thư viện ảnh iPhone làm nền phía sau giao diện chia màn hình trên xe. Tự động nén tối ưu cho máy RAM yếu.</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<false/>
+			<key>defaults</key>
+			<string>com.hobang.carplay.prefs</string>
+			<key>key</key>
+			<string>wallpaperEnabled</string>
+			<key>label</key>
+			<string>Bật ảnh nền cá nhân phía sau</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSButtonCell</string>
+			<key>action</key>
+			<string>chooseWallpaperFromPhotos</string>
+			<key>label</key>
+			<string>Chọn ảnh nền từ Thư viện ảnh iPhone</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSLinkListCell</string>
+			<key>default</key>
+			<integer>45</integer>
+			<key>defaults</key>
+			<string>com.hobang.carplay.prefs</string>
+			<key>detail</key>
+			<string>PSListItemsController</string>
+			<key>key</key>
+			<string>wallpaperDimLevel</string>
+			<key>label</key>
+			<string>Độ làm tối ảnh nền (dễ nhìn chữ)</string>
+			<key>validTitles</key>
+			<array>
+				<string>Không làm tối (0%)</string>
+				<string>Nhẹ (25%)</string>
+				<string>Cân bằng (45% - Khuyên dùng)</string>
+				<string>Đậm (65%)</string>
+			</array>
+			<key>validValues</key>
+			<array>
+				<integer>0</integer>
+				<integer>25</integer>
+				<integer>45</integer>
+				<integer>65</integer>
+			</array>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSButtonCell</string>
+			<key>action</key>
+			<string>clearCustomWallpaper</string>
+			<key>label</key>
+			<string>Xóa ảnh nền cá nhân (Về nền mặc định)</string>
+		</dict>
 
 		<!-- ỨNG DỤNG IPHONE LÊN CARPLAY -->
 		<dict>
@@ -231,6 +321,30 @@
 			<key>defaults</key>
 			<string>com.hobang.carplay.prefs</string>
 			<key>key</key>
+			<string>showDockBar</string>
+			<key>label</key>
+			<string>Hiện thanh Dock điều khiển</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.hobang.carplay.prefs</string>
+			<key>key</key>
+			<string>showClockAndBattery</string>
+			<key>label</key>
+			<string>Hiện Đồng hồ &amp; Pin trên Dock</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.hobang.carplay.prefs</string>
+			<key>key</key>
 			<string>showGPSSpeed</string>
 			<key>label</key>
 			<string>Hiển thị tốc độ GPS (km/h)</string>
@@ -243,9 +357,33 @@
 			<key>defaults</key>
 			<string>com.hobang.carplay.prefs</string>
 			<key>key</key>
+			<string>showVoiceButton</string>
+			<key>label</key>
+			<string>Hiện nút Siri / Giọng nói trên Dock</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.hobang.carplay.prefs</string>
+			<key>key</key>
 			<string>showMediaControls</string>
 			<key>label</key>
 			<string>Nút điều khiển nhạc trên Dock</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.hobang.carplay.prefs</string>
+			<key>key</key>
+			<string>showLockButton</string>
+			<key>label</key>
+			<string>Hiện nút Khóa bố cục trên Dock</string>
 		</dict>
 		<dict>
 			<key>cell</key>

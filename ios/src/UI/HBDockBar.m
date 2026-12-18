@@ -117,11 +117,23 @@
     return btn;
 }
 
-- (void)applyPalette:(HBThemePalette *)palette locked:(BOOL)locked showMedia:(BOOL)showMedia showGPS:(BOOL)showGPS lowRAM:(BOOL)lowRAM {
+- (void)applyPalette:(HBThemePalette *)palette
+              locked:(BOOL)locked
+           showMedia:(BOOL)showMedia
+             showGPS:(BOOL)showGPS
+           showClock:(BOOL)showClock
+           showVoice:(BOOL)showVoice
+            showLock:(BOOL)showLock
+              lowRAM:(BOOL)lowRAM
+         translucent:(BOOL)translucent {
     _palette = palette;
-    self.backgroundColor = palette.dockBg;
+    self.backgroundColor = translucent ? [palette.dockBg colorWithAlphaComponent:0.84] : palette.dockBg;
     self.layer.borderColor = palette.border.CGColor;
 
+    _clusterControl.hidden = (!showClock && !showGPS);
+    _clockLabel.hidden = !showClock;
+    _batteryLabel.hidden = !showClock;
+    _tripLabel.hidden = !showClock;
     _clockLabel.textColor = palette.textSecondary;
     _unitLabel.textColor = palette.textSecondary;
     _tripLabel.textColor = palette.textSecondary;
@@ -131,6 +143,7 @@
     _layoutBtn.backgroundColor = palette.accent;
     _layoutBtn.tintColor = [UIColor whiteColor];
 
+    _micBtn.hidden = !showVoice;
     _micBtn.backgroundColor = palette.pillBg;
     _micBtn.tintColor = palette.accent;
 
@@ -140,8 +153,9 @@
     _playBtn.tintColor = palette.accent;
     _nextBtn.tintColor = palette.textPrimary;
 
+    _lockBtn.hidden = !showLock;
     UIImageSymbolConfiguration *cfg = [UIImageSymbolConfiguration configurationWithPointSize:13.5 weight:UIImageSymbolWeightSemibold];
-    [_lockBtn setImage:[UIImage systemImageNamed:(locked ? @"lock.fill" : @"lock.open.fill") withConfiguration:cfg] forState:UIControlStateNormal];
+    [_lockBtn setImage:[[UIImage systemImageNamed:(locked ? @"lock.fill" : @"lock.open.fill") withConfiguration:cfg] imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate] forState:UIControlStateNormal];
     _lockBtn.backgroundColor = locked ? palette.amber : palette.pillBg;
     _lockBtn.tintColor = locked ? [UIColor whiteColor] : palette.textPrimary;
 
@@ -171,13 +185,14 @@
     CGFloat pad = 6.0;
     BOOL isBottom = (self.dockPosition == HBDockPositionBottom);
 
-    NSMutableArray<UIView *> *items = [NSMutableArray arrayWithObjects:_layoutBtn, _micBtn, nil];
+    NSMutableArray<UIView *> *items = [NSMutableArray arrayWithObject:_layoutBtn];
+    if (!_micBtn.hidden) [items addObject:_micBtn];
     if (!_mediaPill.hidden) [items addObject:_mediaPill];
-    [items addObject:_lockBtn];
+    if (!_lockBtn.hidden) [items addObject:_lockBtn];
     [items addObject:_hideBtn];
 
     if (isBottom) {
-        CGFloat clusterW = 74.0;
+        CGFloat clusterW = _clusterControl.hidden ? 0.0 : 74.0;
         _clusterControl.frame = CGRectMake(6.0, 2.0, clusterW, h - 4.0);
         _clockLabel.frame = CGRectMake(0, 2, clusterW, 13);
         _speedLabel.frame = CGRectMake(0, 15, clusterW, 20);
@@ -185,20 +200,23 @@
         _batteryLabel.frame = CGRectZero;
         _tripLabel.frame = CGRectZero;
 
-        CGFloat availW = MAX(100.0, w - clusterW - 18.0);
-        CGFloat itemW = MIN(62.0, (availW - pad * (items.count - 1)) / (CGFloat)items.count);
-        CGFloat startX = clusterW + 12.0;
+        CGFloat startX = _clusterControl.hidden ? 8.0 : (clusterW + 12.0);
+        CGFloat availW = MAX(100.0, w - startX - 10.0);
+        CGFloat itemW = MIN(62.0, (availW - pad * MAX(1, (NSInteger)items.count - 1)) / (CGFloat)MAX(1, (NSInteger)items.count));
         for (NSInteger i = 0; i < (NSInteger)items.count; i++) {
             items[i].frame = CGRectMake(startX + i * (itemW + pad), 7.0, itemW, h - 14.0);
         }
         _ramBadge.frame = CGRectMake(w - 36.0, 0, 32.0, h);
     } else {
-        CGFloat clusterH = _speedLabel.hidden ? 38.0 : 66.0;
+        CGFloat clusterH = 0.0;
+        if (!_clusterControl.hidden) {
+            clusterH = _speedLabel.hidden ? 38.0 : 66.0;
+        }
         _clusterControl.frame = CGRectMake(2.0, 6.0, w - 4.0, clusterH);
         _clockLabel.frame = CGRectMake(0, 0, w - 4.0, 13.0);
         if (!_speedLabel.hidden) {
-            _speedLabel.frame = CGRectMake(0, 14.0, w - 4.0, 21.0);
-            _unitLabel.frame = CGRectMake(0, 34.0, w - 4.0, 9.0);
+            _speedLabel.frame = CGRectMake(0, _clockLabel.hidden ? 4.0 : 14.0, w - 4.0, 21.0);
+            _unitLabel.frame = CGRectMake(0, _clockLabel.hidden ? 24.0 : 34.0, w - 4.0, 9.0);
             _batteryLabel.frame = CGRectMake(0, 44.0, w - 4.0, 10.0);
             _tripLabel.frame = CGRectMake(0, 55.0, w - 4.0, 10.0);
         } else {
@@ -206,10 +224,10 @@
             _tripLabel.frame = CGRectMake(0, 26.0, w - 4.0, 10.0);
         }
 
-        CGFloat topY = clusterH + 12.0;
+        CGFloat topY = _clusterControl.hidden ? 10.0 : (clusterH + 12.0);
         CGFloat bottomReserve = _ramBadge.hidden ? 8.0 : 20.0;
         CGFloat availH = MAX(80.0, h - topY - bottomReserve);
-        CGFloat itemH = MIN(38.0, (availH - pad * (items.count - 1)) / (CGFloat)items.count);
+        CGFloat itemH = MIN(38.0, (availH - pad * MAX(1, (NSInteger)items.count - 1)) / (CGFloat)MAX(1, (NSInteger)items.count));
         for (NSInteger i = 0; i < (NSInteger)items.count; i++) {
             items[i].frame = CGRectMake(pad, topY + i * (itemH + pad), w - pad * 2.0, itemH);
         }

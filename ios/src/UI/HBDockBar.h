@@ -22,7 +22,15 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic, weak, nullable) id<HBDockBarDelegate> delegate;
 @property (nonatomic, assign) HBDockPosition dockPosition;
 
-- (void)applyPalette:(HBThemePalette *)palette locked:(BOOL)locked showMedia:(BOOL)showMedia showGPS:(BOOL)showGPS lowRAM:(BOOL)lowRAM;
+- (void)applyPalette:(HBThemePalette *)palette
+              locked:(BOOL)locked
+           showMedia:(BOOL)showMedia
+             showGPS:(BOOL)showGPS
+           showClock:(BOOL)showClock
+           showVoice:(BOOL)showVoice
+            showLock:(BOOL)showLock
+              lowRAM:(BOOL)lowRAM
+         translucent:(BOOL)translucent;
 - (void)updateClock:(NSString *)clockStr speedKmh:(NSInteger)kmh batteryText:(NSString *)battStr overheating:(BOOL)hot tripText:(NSString *)tripStr;
 
 @end

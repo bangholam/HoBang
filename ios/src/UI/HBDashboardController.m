@@ -7,6 +7,7 @@
 #import "Core/HBSceneHostManager.h"
 #import "Core/HBDriverAssist.h"
 #import "HoBangPrivateHeaders.h"
+#import "HBLogoData.h"
 #import <objc/runtime.h>
 #import <objc/message.h>
 
@@ -38,6 +39,8 @@ static const CGFloat kHBPaneSpacing = 7.0;
 @property (nonatomic, weak, nullable) UIScreen *carScreen;
 @property (nonatomic, assign) CGRect fullCarBounds;
 
+@property (nonatomic, strong) UIImageView *wallpaperImageView;
+@property (nonatomic, strong) UIView *wallpaperDimView;
 @property (nonatomic, strong) UIView *workspaceView;
 @property (nonatomic, strong) HBDockBar *dockBar;
 @property (nonatomic, strong) NSMutableArray<HBPaneView *> *paneViews;
@@ -105,6 +108,19 @@ static const CGFloat kHBPaneSpacing = 7.0;
 
 - (void)viewDidLoad {
     [super viewDidLoad];
+
+    // Lớp ảnh nền cá nhân (từ Thư viện ảnh iPhone trong Cài đặt → HoBang)
+    _wallpaperImageView = [[UIImageView alloc] initWithFrame:CGRectZero];
+    _wallpaperImageView.contentMode = UIViewContentModeScaleAspectFill;
+    _wallpaperImageView.clipsToBounds = YES;
+    _wallpaperImageView.hidden = YES;
+    [self.view addSubview:_wallpaperImageView];
+
+    _wallpaperDimView = [[UIView alloc] initWithFrame:CGRectZero];
+    _wallpaperDimView.backgroundColor = [UIColor colorWithWhite:0.0 alpha:0.45];
+    _wallpaperDimView.userInteractionEnabled = NO;
+    _wallpaperDimView.hidden = YES;
+    [self.view addSubview:_wallpaperDimView];
 
     _workspaceView = [[UIView alloc] initWithFrame:CGRectZero];
     [self.view addSubview:_workspaceView];
@@ -194,51 +210,57 @@ static const CGFloat kHBPaneSpacing = 7.0;
     [self.view addSubview:_restorePillButton];
 }
 
-#pragma mark - CarPlay Splash Screen ("HoBang")
+#pragma mark - CarPlay Splash Screen (Logo cá nhân + HoBang)
 
 - (void)showSplashOverlay {
-    if (self.splashOverlay) [self.splashOverlay removeFromSuperview];
-
     HBPreferences *prefs = [HBPreferences sharedInstance];
-    HBThemePalette *pal = [prefs currentPalette];
+    if (!prefs.showSplashScreen) return;
+    if (self.splashOverlay) [self.splashOverlay removeFromSuperview];
 
     UIView *splash = [[UIView alloc] initWithFrame:self.view.bounds];
     splash.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
-    splash.backgroundColor = pal.bg;
+    splash.backgroundColor = [UIColor colorWithRed:0.03 green:0.04 blue:0.06 alpha:1.0];
     [splash addGestureRecognizer:[[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(dismissSplash)]];
 
-    CGFloat cx = splash.bounds.size.width * 0.5;
-    CGFloat cy = splash.bounds.size.height * 0.5;
+    CGFloat w = splash.bounds.size.width;
+    CGFloat h = splash.bounds.size.height;
+    CGFloat cx = w * 0.5;
+    CGFloat cy = h * 0.5;
 
-    // Tiêu đề HoBang giãn chữ sang trọng
-    UILabel *title = [[UILabel alloc] initWithFrame:CGRectMake(20, cy - 38, splash.bounds.size.width - 40, 48)];
-    title.textAlignment = NSTextAlignmentCenter;
-    NSMutableAttributedString *attr = [[NSMutableAttributedString alloc] initWithString:@"HoBang"];
-    [attr addAttribute:NSKernAttributeName value:@(5.0) range:NSMakeRange(0, attr.length)];
-    [attr addAttribute:NSFontAttributeName value:[UIFont systemFontOfSize:40.0 weight:UIFontWeightSemibold] range:NSMakeRange(0, attr.length)];
-    [attr addAttribute:NSForegroundColorAttributeName value:pal.textPrimary range:NSMakeRange(0, attr.length)];
-    title.attributedText = attr;
-    [splash addSubview:title];
+    NSData *logoData = [NSData dataWithBytesNoCopy:(void *)kHBLogoPNGBytes length:kHBLogoPNGSize freeWhenDone:NO];
+    UIImage *logoImg = [UIImage imageWithData:logoData];
+    CGFloat logoH = MIN(h * 0.52, 230.0);
+    CGFloat logoW = MIN(w * 0.68, logoH * 1.6);
 
-    // Dải sáng xanh mảnh
-    UIView *glow = [[UIView alloc] initWithFrame:CGRectMake(cx - 95, cy + 16, 190, 2)];
-    glow.backgroundColor = pal.accent;
+    if (logoImg) {
+        UIImageView *iv = [[UIImageView alloc] initWithImage:logoImg];
+        iv.contentMode = UIViewContentModeScaleAspectFit;
+        iv.frame = CGRectMake(cx - logoW * 0.5, cy - logoH * 0.5 - 24.0, logoW, logoH);
+        [splash addSubview:iv];
+    }
+
+    // Dải sáng vàng kim sang trọng đồng bộ với logo
+    CGFloat lineY = cy + logoH * 0.5 - 14.0;
+    UIView *glow = [[UIView alloc] initWithFrame:CGRectMake(cx - 88.0, lineY, 176.0, 2.0)];
+    glow.backgroundColor = [UIColor colorWithRed:0.84 green:0.69 blue:0.25 alpha:0.95];
+    glow.layer.cornerRadius = 1.0;
     [splash addSubview:glow];
 
-    UILabel *sub = [[UILabel alloc] initWithFrame:CGRectMake(20, cy + 26, splash.bounds.size.width - 40, 18)];
-    sub.text = prefs.isLowRAMOptimizationActive
-        ? [NSString stringWithFormat:@"CARPLAY COCKPIT • LITE (%lu MB)", (unsigned long)prefs.deviceRAMMB]
-        : @"CARPLAY COCKPIT • SIÊU NHẸ";
-    sub.font = [UIFont boldSystemFontOfSize:10.5];
-    sub.textColor = prefs.isLowRAMOptimizationActive ? pal.accentGreen : pal.textSecondary;
+    // Dòng chữ bên dưới: HoBang
+    UILabel *sub = [[UILabel alloc] initWithFrame:CGRectMake(20.0, lineY + 12.0, w - 40.0, 30.0)];
     sub.textAlignment = NSTextAlignmentCenter;
+    NSMutableAttributedString *attr = [[NSMutableAttributedString alloc] initWithString:@"HoBang"];
+    [attr addAttribute:NSKernAttributeName value:@(6.0) range:NSMakeRange(0, attr.length)];
+    [attr addAttribute:NSFontAttributeName value:[UIFont systemFontOfSize:22.0 weight:UIFontWeightSemibold] range:NSMakeRange(0, attr.length)];
+    [attr addAttribute:NSForegroundColorAttributeName value:[UIColor colorWithRed:0.95 green:0.87 blue:0.62 alpha:1.0] range:NSMakeRange(0, attr.length)];
+    sub.attributedText = attr;
     [splash addSubview:sub];
 
     self.splashOverlay = splash;
     [self.view addSubview:splash];
 
     __weak typeof(self) weakSelf = self;
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.4 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.6 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         [weakSelf dismissSplash];
     });
 }
@@ -493,6 +515,8 @@ static const CGFloat kHBPaneSpacing = 7.0;
     if (minimized) {
         [self dismissOverlays];
         self.view.backgroundColor = [UIColor clearColor];
+        self.wallpaperImageView.hidden = YES;
+        self.wallpaperDimView.hidden = YES;
         self.workspaceView.hidden = YES;
         self.dockBar.hidden = YES;
         self.restorePillButton.hidden = NO;
@@ -534,30 +558,49 @@ static const CGFloat kHBPaneSpacing = 7.0;
     CGRect bounds = self.view.bounds;
     if (bounds.size.width < 10 || bounds.size.height < 10) return;
 
-    self.view.backgroundColor = pal.bg;
-    self.workspaceView.backgroundColor = pal.bg;
+    UIImage *wallpaperImg = [prefs loadCustomWallpaperImage];
+    BOOL hasWallpaper = (wallpaperImg != nil);
+    self.wallpaperImageView.frame = bounds;
+    self.wallpaperDimView.frame = bounds;
+    if (hasWallpaper) {
+        self.wallpaperImageView.image = wallpaperImg;
+        self.wallpaperImageView.hidden = NO;
+        self.wallpaperDimView.hidden = NO;
+        self.wallpaperDimView.backgroundColor = [UIColor colorWithWhite:0.0 alpha:((CGFloat)prefs.wallpaperDimLevel / 100.0)];
+        self.view.backgroundColor = pal.bg;
+        self.workspaceView.backgroundColor = [UIColor clearColor];
+    } else {
+        self.wallpaperImageView.image = nil;
+        self.wallpaperImageView.hidden = YES;
+        self.wallpaperDimView.hidden = YES;
+        self.view.backgroundColor = pal.bg;
+        self.workspaceView.backgroundColor = pal.bg;
+    }
 
     CGFloat mult = prefs.uiScaleMultiplier;
     CGFloat dockW = floor(68.0 * mult);
     CGFloat dockH = floor(54.0 * mult);
 
+    self.dockBar.hidden = !prefs.showDockBar;
     self.dockBar.dockPosition = prefs.dockPosition;
     CGRect dockFrame = CGRectZero;
     CGRect contentFrame = bounds;
 
-    switch (prefs.dockPosition) {
-        case HBDockPositionLeft:
-            dockFrame = CGRectMake(0, 0, dockW, bounds.size.height);
-            contentFrame = CGRectMake(dockW, 0, bounds.size.width - dockW, bounds.size.height);
-            break;
-        case HBDockPositionRight:
-            dockFrame = CGRectMake(bounds.size.width - dockW, 0, dockW, bounds.size.height);
-            contentFrame = CGRectMake(0, 0, bounds.size.width - dockW, bounds.size.height);
-            break;
-        case HBDockPositionBottom:
-            dockFrame = CGRectMake(0, bounds.size.height - dockH, bounds.size.width, dockH);
-            contentFrame = CGRectMake(0, 0, bounds.size.width, bounds.size.height - dockH);
-            break;
+    if (prefs.showDockBar) {
+        switch (prefs.dockPosition) {
+            case HBDockPositionLeft:
+                dockFrame = CGRectMake(0, 0, dockW, bounds.size.height);
+                contentFrame = CGRectMake(dockW, 0, bounds.size.width - dockW, bounds.size.height);
+                break;
+            case HBDockPositionRight:
+                dockFrame = CGRectMake(bounds.size.width - dockW, 0, dockW, bounds.size.height);
+                contentFrame = CGRectMake(0, 0, bounds.size.width - dockW, bounds.size.height);
+                break;
+            case HBDockPositionBottom:
+                dockFrame = CGRectMake(0, bounds.size.height - dockH, bounds.size.width, dockH);
+                contentFrame = CGRectMake(0, 0, bounds.size.width, bounds.size.height - dockH);
+                break;
+        }
     }
 
     self.dockBar.frame = dockFrame;
@@ -566,10 +609,14 @@ static const CGFloat kHBPaneSpacing = 7.0;
                         locked:prefs.layoutLocked
                      showMedia:prefs.showMediaControls
                        showGPS:prefs.showGPSSpeed
-                        lowRAM:prefs.isLowRAMOptimizationActive];
+                     showClock:prefs.showClockAndBattery
+                     showVoice:prefs.showVoiceButton
+                      showLock:prefs.showLockButton
+                        lowRAM:prefs.isLowRAMOptimizationActive
+                   translucent:hasWallpaper];
 
     // Vùng cử chỉ vuốt mép trái / phải
-    self.edgeLeftZone.hidden = !prefs.drivingGesturesEnabled;
+    self.edgeLeftZone.hidden = (!prefs.drivingGesturesEnabled && !prefs.swipeRightAllAppsEnabled);
     self.edgeRightZone.hidden = !prefs.drivingGesturesEnabled;
     self.edgeLeftZone.frame = CGRectMake(0, 34, 22, MAX(40, contentFrame.size.height - 68));
     self.edgeRightZone.frame = CGRectMake(contentFrame.size.width - 22, 34, 22, MAX(40, contentFrame.size.height - 68));
@@ -747,13 +794,13 @@ static const CGFloat kHBPaneSpacing = 7.0;
     } else if (g.state == UIGestureRecognizerStateChanged) {
         CGPoint tr = [g translationInView:self.workspaceView];
         // Vuốt ngang sang phải từ mép trái -> mở ngăn kéo Tất cả ứng dụng
-        if (tr.x > 46.0 && fabs(tr.x) > fabs(tr.y) * 1.4) {
+        if ([HBPreferences sharedInstance].swipeRightAllAppsEnabled && tr.x > 46.0 && fabs(tr.x) > fabs(tr.y) * 1.4) {
             g.enabled = NO;
             g.enabled = YES;
             [self openAllAppsDrawerAnimated:YES];
             return;
         }
-        if (fabs(tr.y) > fabs(tr.x)) {
+        if ([HBPreferences sharedInstance].drivingGesturesEnabled && fabs(tr.y) > fabs(tr.x)) {
             CGFloat dy = -tr.y;
             CGFloat target = MIN(1.0, MAX(0.08, self.edgeStartVal + dy / 240.0));
             [[HBDriverAssist sharedInstance] setScreenBrightness:target];
@@ -764,6 +811,7 @@ static const CGFloat kHBPaneSpacing = 7.0;
 
 - (void)onSwipeRightForAllApps:(UISwipeGestureRecognizer *)g {
     if (self.isMinimized || self.appPickerOverlay != nil) return;
+    if (![HBPreferences sharedInstance].swipeRightAllAppsEnabled) return;
     [self openAllAppsDrawerAnimated:YES];
 }
 

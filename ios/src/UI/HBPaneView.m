@@ -150,6 +150,7 @@ static const CGFloat kHBHeaderHeight = 30.0;
     _emptyAddButton.hidden = hasApp;
     _closeButton.hidden = _locked || !hasApp;
     _statusLabel.hidden = YES;
+    _sceneContainerView.backgroundColor = hasApp ? [UIColor blackColor] : [UIColor colorWithWhite:0.0 alpha:0.25];
 
     if (hasApp) {
         _titleLabel.text = displayName.length > 0 ? displayName : bundleID;

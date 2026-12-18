@@ -371,7 +371,7 @@
 			<key>key</key>
 			<string>showMediaControls</string>
 			<key>label</key>
-			<string>Nút điều khiển nhạc trên Dock</string>
+			<string>Hiện 3 ứng dụng gần nhất trên Dock</string>
 		</dict>
 		<dict>
 			<key>cell</key>

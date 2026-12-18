@@ -214,7 +214,10 @@ static void HBUnblankDisplayServicesIfAvailable(void) {
                 if ([settings respondsToSelector:@selector(setInterfaceOrientation:)]) settings.interfaceOrientation = UIInterfaceOrientationPortrait;
                 if ([settings respondsToSelector:@selector(setForeground:)]) settings.foreground = YES;
                 if ([settings respondsToSelector:@selector(setBackgrounded:)]) settings.backgrounded = NO;
-                if ([settings respondsToSelector:@selector(setLevel:)]) settings.level = 1.0;
+                SEL setLevelSel = NSSelectorFromString(@"setLevel:");
+                if ([settings respondsToSelector:setLevelSel]) {
+                    ((void (*)(id, SEL, CGFloat))objc_msgSend)(settings, setLevelSel, 1.0);
+                }
                 if (mainCfg && [settings respondsToSelector:@selector(setDisplayConfiguration:)]) {
                     settings.displayConfiguration = mainCfg;
                 }

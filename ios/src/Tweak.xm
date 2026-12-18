@@ -2,6 +2,7 @@
 #import <Foundation/Foundation.h>
 #import <objc/runtime.h>
 #import <objc/message.h>
+#import <dlfcn.h>
 #import "HBTypes.h"
 #import "HoBangPrivateHeaders.h"
 #import "Core/HBPreferences.h"
@@ -369,9 +370,156 @@ static void HBInjectCarPlayDeclarationsIntoAppLibrary(id appLibrary) {
 
 %end
 
+#pragma mark - Navigation App CarPlay Lockout Bypass (Google Maps, Waze, Vietmap dẫn đường trực tiếp trên ô chia màn hình)
+
+static BOOL HBNavBypassShouldActivate(void) {
+    // Đọc nhẹ trạng thái bật HoBang nếu sandbox cho phép; mặc định YES để Google Maps luôn dẫn đường trực tiếp trên màn hình chia
+    @try {
+        NSDictionary *dict = [NSDictionary dictionaryWithContentsOfFile:@"/var/mobile/Library/Preferences/com.hobang.carplay.prefs.plist"];
+        if (dict && dict[kHBPrefEnabled] != nil) {
+            return [dict[kHBPrefEnabled] boolValue];
+        }
+    } @catch (NSException *e) {}
+    return YES;
+}
+
+static BOOL HBIsCarPlaySceneObj(id sceneOrSession) {
+    if (!sceneOrSession) return NO;
+    NSString *clsName = NSStringFromClass([sceneOrSession class]) ?: @"";
+    if ([clsName containsString:@"CPTemplate"] || [clsName containsString:@"CarPlay"]) return YES;
+    @try {
+        id sess = [sceneOrSession respondsToSelector:@selector(session)]
+            ? ((id (*)(id, SEL))objc_msgSend)(sceneOrSession, @selector(session))
+            : sceneOrSession;
+        if (sess && [sess respondsToSelector:@selector(role)]) {
+            NSString *role = ((id (*)(id, SEL))objc_msgSend)(sess, @selector(role));
+            if ([role isKindOfClass:[NSString class]] &&
+                ([role containsString:@"CarPlay"] || [role containsString:@"CPTemplate"])) {
+                return YES;
+            }
+        }
+    } @catch (NSException *e) {}
+    return NO;
+}
+
+%group NavAppCoreHooks
+
+%hook UIScreen
+
++ (NSArray<UIScreen *> *)screens {
+    NSArray<UIScreen *> *orig = %orig;
+    if (!HBNavBypassShouldActivate() || orig.count <= 1) return orig;
+    NSMutableArray<UIScreen *> *filtered = [NSMutableArray arrayWithCapacity:orig.count];
+    for (UIScreen *sc in orig) {
+        BOOL isCar = NO;
+        @try {
+            if ([sc respondsToSelector:@selector(_isCarScreen)] && [sc _isCarScreen]) isCar = YES;
+        } @catch (NSException *e) {}
+        if (!isCar) [filtered addObject:sc];
+    }
+    return filtered.count > 0 ? filtered : orig;
+}
+
+- (BOOL)_isCarScreen {
+    if (HBNavBypassShouldActivate()) return NO;
+    return %orig;
+}
+
+%end
+
+%hook UIApplication
+
+- (NSSet<UIScene *> *)connectedScenes {
+    NSSet<UIScene *> *orig = %orig;
+    if (!HBNavBypassShouldActivate() || orig.count == 0) return orig;
+    NSMutableSet *filtered = [NSMutableSet setWithCapacity:orig.count];
+    for (UIScene *s in orig) {
+        if (!HBIsCarPlaySceneObj(s)) [filtered addObject:s];
+    }
+    return filtered;
+}
+
+- (NSSet<UISceneSession *> *)openSessions {
+    NSSet<UISceneSession *> *orig = %orig;
+    if (!HBNavBypassShouldActivate() || orig.count == 0) return orig;
+    NSMutableSet *filtered = [NSMutableSet setWithCapacity:orig.count];
+    for (UISceneSession *s in orig) {
+        if (!HBIsCarPlaySceneObj(s)) [filtered addObject:s];
+    }
+    return filtered;
+}
+
+%end
+
+%end
+
+%group NavAppAVExternalHooks
+
+%hook AVExternalDevice
+
++ (id)currentCarPlayExternalDevice {
+    if (HBNavBypassShouldActivate()) return nil;
+    return %orig;
+}
+
+%end
+
+%end
+
+%group NavAppCARSessionHooks
+
+%hook CARSessionStatus
+
+- (id)currentSession {
+    if (HBNavBypassShouldActivate()) return nil;
+    return %orig;
+}
+
+- (void)addSessionObserver:(id)observer {
+    if (HBNavBypassShouldActivate()) return;
+    %orig;
+}
+
+%end
+
+%end
+
+%group NavAppCPSceneHooks
+
+%hook CPTemplateApplicationScene
+
+- (void)setDelegate:(id)delegate {
+    if (HBNavBypassShouldActivate()) {
+        %orig(nil);
+        return;
+    }
+    %orig;
+}
+
+%end
+
+%end
+
+%group NavAppCPDashSceneHooks
+
+%hook CPTemplateApplicationDashboardScene
+
+- (void)setDelegate:(id)delegate {
+    if (HBNavBypassShouldActivate()) {
+        %orig(nil);
+        return;
+    }
+    %orig;
+}
+
+%end
+
+%end
+
 // Kiến trúc chuẩn CarPlayEnable:
 // - SpringBoard: chạy giao diện chia màn hình HoBang (UIRootSceneWindow) + FBSceneManager chiếu mọi app iPhone 60 FPS!
 // - CarPlayApp: chỉ mở khóa danh sách app CarPlay (không tạo cửa sổ chồng chéo).
+// - Google Maps / Waze / Vietmap: ẩn tín hiệu CarPlay để dẫn đường 3D trực tiếp ngay trong ô chia màn hình HoBang!
 %ctor {
     @autoreleasepool {
         @try {
@@ -380,6 +528,11 @@ static void HBInjectCarPlayDeclarationsIntoAppLibrary(id appLibrary) {
 
             BOOL isCarPlayApp = [bid isEqualToString:@"com.apple.CarPlayApp"];
             BOOL isSpringBoard = [bid isEqualToString:@"com.apple.springboard"];
+            BOOL isNavApp = [bid isEqualToString:@"com.google.Maps"] ||
+                            [bid isEqualToString:@"com.waze.iphone"] ||
+                            [bid isEqualToString:@"vn.vietmap.live"] ||
+                            [bid isEqualToString:@"com.vietmap.live"] ||
+                            [bid isEqualToString:@"com.vietmap.s2"];
 
             if (isCarPlayApp) {
                 if (objc_getClass("CRCarPlayAppPolicyEvaluator")) {
@@ -387,6 +540,22 @@ static void HBInjectCarPlayDeclarationsIntoAppLibrary(id appLibrary) {
                 }
                 if (objc_getClass("CARApplication")) {
                     %init(CarPlayAppHooks);
+                }
+            } else if (isNavApp) {
+                dlopen("/System/Library/Frameworks/CarPlay.framework/CarPlay", RTLD_LAZY);
+                dlopen("/System/Library/Frameworks/AVFoundation.framework/AVFoundation", RTLD_LAZY);
+                %init(NavAppCoreHooks);
+                if (objc_getClass("AVExternalDevice")) {
+                    %init(NavAppAVExternalHooks);
+                }
+                if (objc_getClass("CARSessionStatus")) {
+                    %init(NavAppCARSessionHooks);
+                }
+                if (objc_getClass("CPTemplateApplicationScene")) {
+                    %init(NavAppCPSceneHooks);
+                }
+                if (objc_getClass("CPTemplateApplicationDashboardScene")) {
+                    %init(NavAppCPDashSceneHooks);
                 }
             } else if (isSpringBoard) {
                 if (objc_getClass("SBSuspendedUnderLockManager")) {

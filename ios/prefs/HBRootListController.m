@@ -135,6 +135,71 @@ extern char **environ;
     [self presentViewController:ac animated:YES completion:nil];
 }
 
+- (void)chooseWallpaperFromPhotos {
+    if (![UIImagePickerController isSourceTypeAvailable:UIImagePickerControllerSourceTypePhotoLibrary]) {
+        [self showAlertTitle:@"Không thể mở Thư viện ảnh"
+                     message:@"Thiết bị không hỗ trợ chọn ảnh từ Thư viện ảnh trong Cài đặt."];
+        return;
+    }
+    UIImagePickerController *picker = [[UIImagePickerController alloc] init];
+    picker.sourceType = UIImagePickerControllerSourceTypePhotoLibrary;
+    picker.delegate = self;
+    picker.allowsEditing = NO;
+    [self presentViewController:picker animated:YES completion:nil];
+}
+
+- (UIImage *)resizedWallpaperImage:(UIImage *)image maxDimension:(CGFloat)maxDim {
+    if (!image) return nil;
+    CGSize sz = image.size;
+    if (sz.width <= 0 || sz.height <= 0) return image;
+    CGFloat scale = MIN(1.0, maxDim / MAX(sz.width, sz.height));
+    CGSize target = CGSizeMake(floor(sz.width * scale), floor(sz.height * scale));
+    UIGraphicsBeginImageContextWithOptions(target, YES, 1.0);
+    [image drawInRect:CGRectMake(0, 0, target.width, target.height)];
+    UIImage *out = UIGraphicsGetImageFromCurrentImageContext();
+    UIGraphicsEndImageContext();
+    return out ?: image;
+}
+
+- (void)imagePickerController:(UIImagePickerController *)picker didFinishPickingMediaWithInfo:(NSDictionary<UIImagePickerControllerInfoKey, id> *)info {
+    UIImage *chosen = info[UIImagePickerControllerOriginalImage];
+    [picker dismissViewControllerAnimated:YES completion:^{
+        if (!chosen) return;
+        UIImage *optimized = [self resizedWallpaperImage:chosen maxDimension:1280.0];
+        NSData *jpg = UIImageJPEGRepresentation(optimized, 0.82);
+        if (!jpg || jpg.length == 0) {
+            [self showAlertTitle:@"Lỗi lưu ảnh nền" message:@"Không thể nén ảnh đã chọn."];
+            return;
+        }
+        NSString *dir = [kHBWallpaperFilePath stringByDeletingLastPathComponent];
+        [[NSFileManager defaultManager] createDirectoryAtPath:dir withIntermediateDirectories:YES attributes:nil error:nil];
+        BOOL ok = [jpg writeToFile:kHBWallpaperFilePath atomically:YES];
+        if (!ok) {
+            [self showAlertTitle:@"Lỗi lưu ảnh nền" message:@"Không có quyền ghi ảnh nền vào thư mục Preferences."];
+            return;
+        }
+        NSMutableDictionary *dict = [self loadPrefsDictionary];
+        dict[kHBPrefWallpaperEnabled] = @YES;
+        [self savePrefsDictionary:dict];
+        [self reloadSpecifiers];
+        [self showAlertTitle:@"Đã đặt ảnh nền cá nhân"
+                     message:@"Ảnh nền mới đã được lưu và tự động áp dụng ngay lên màn hình CarPlay!"];
+    }];
+}
+
+- (void)imagePickerControllerDidCancel:(UIImagePickerController *)picker {
+    [picker dismissViewControllerAnimated:YES completion:nil];
+}
+
+- (void)clearCustomWallpaper {
+    [[NSFileManager defaultManager] removeItemAtPath:kHBWallpaperFilePath error:nil];
+    NSMutableDictionary *dict = [self loadPrefsDictionary];
+    dict[kHBPrefWallpaperEnabled] = @NO;
+    [self savePrefsDictionary:dict];
+    [self reloadSpecifiers];
+    [self showAlertTitle:@"Đã xóa ảnh nền cá nhân" message:@"Giao diện CarPlay đã quay về màu nền mặc định."];
+}
+
 - (void)toggleCarPlayOverlay {
     CFNotificationCenterPostNotification(
         CFNotificationCenterGetDarwinNotifyCenter(),

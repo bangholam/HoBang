@@ -49,6 +49,7 @@ static NSString *const kHBPrefShowSplash = @"showSplashScreen";
 static NSString *const kHBPrefSplashDuration = @"splashDurationSeconds";
 static NSString *const kHBPrefSwipeRightApps = @"swipeRightAllAppsEnabled";
 static NSString *const kHBPrefShowDockBar = @"showDockBar";
+static NSString *const kHBPrefDockTransparent = @"dockTransparent";
 static NSString *const kHBPrefShowClockBattery = @"showClockAndBattery";
 static NSString *const kHBPrefShowVoiceBtn = @"showVoiceButton";
 static NSString *const kHBPrefShowLockBtn = @"showLockButton";

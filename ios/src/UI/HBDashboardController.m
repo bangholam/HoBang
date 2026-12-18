@@ -128,6 +128,7 @@ static const CGFloat kHBPaneSpacing = 7.0;
 - (void)handleAppBundleID:(NSString *)bundleID requestedLandscapeFullscreen:(BOOL)wantsFullscreen {
     if (self.isMinimized || bundleID.length == 0) return;
     HBPreferences *prefs = [HBPreferences sharedInstance];
+    BOOL isIOS16 = ([NSProcessInfo processInfo].operatingSystemVersion.majorVersion == 16);
     if (wantsFullscreen) {
         if (prefs.layoutMode != HBLayoutModeSingleFull) {
             NSInteger targetIdx = -1;
@@ -141,7 +142,13 @@ static const CGFloat kHBPaneSpacing = 7.0;
                 self.previousLayoutBeforeExpand = prefs.layoutMode;
                 self.expandedPaneIndex = targetIdx;
                 if (targetIdx != 0) [prefs swapPane:0 withPane:targetIdx];
-                [self applyLayoutMode:HBLayoutModeSingleFull resetRatio:NO];
+                if (!isIOS16 && targetIdx == 0) {
+                    // Mở rộng Ô 0 trực tiếp không hủy/tạo lại UIScenePresenter -> chuyển full ngang YouTube tức thì, không chớp đen (kể cả chế độ LITE)
+                    prefs.layoutMode = HBLayoutModeSingleFull;
+                    [self layoutWorkspaceOnly];
+                } else {
+                    [self applyLayoutMode:HBLayoutModeSingleFull resetRatio:NO];
+                }
             }
         } else {
             // Đã ở chế độ 1 ô -> cập nhật lại frame ngay để full ngang 100%

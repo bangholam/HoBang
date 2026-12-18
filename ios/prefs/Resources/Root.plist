@@ -51,6 +51,34 @@
 		</dict>
 		<dict>
 			<key>cell</key>
+			<string>PSLinkListCell</string>
+			<key>default</key>
+			<real>3.5</real>
+			<key>defaults</key>
+			<string>com.hobang.carplay.prefs</string>
+			<key>detail</key>
+			<string>PSListItemsController</string>
+			<key>key</key>
+			<string>splashDurationSeconds</string>
+			<key>label</key>
+			<string>Thời lượng màn hình chờ Logo</string>
+			<key>validTitles</key>
+			<array>
+				<string>Nhanh (2 giây)</string>
+				<string>Tiêu chuẩn thương hiệu (3.5 giây - Khuyên dùng)</string>
+				<string>Nổi bật lâu hơn (5 giây)</string>
+				<string>Rất lâu (7 giây)</string>
+			</array>
+			<key>validValues</key>
+			<array>
+				<real>2.0</real>
+				<real>3.5</real>
+				<real>5.0</real>
+				<real>7.0</real>
+			</array>
+		</dict>
+		<dict>
+			<key>cell</key>
 			<string>PSSwitchCell</string>
 			<key>default</key>
 			<true/>
@@ -151,7 +179,7 @@
 			<key>cell</key>
 			<string>PSSwitchCell</string>
 			<key>default</key>
-			<false/>
+			<true/>
 			<key>defaults</key>
 			<string>com.hobang.carplay.prefs</string>
 			<key>key</key>

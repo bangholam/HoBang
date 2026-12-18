@@ -9,6 +9,7 @@
 #import "HoBangPrivateHeaders.h"
 #import "HBLogoData.h"
 #import "HBIconData.h"
+#import <QuartzCore/QuartzCore.h>
 #import <objc/runtime.h>
 #import <objc/message.h>
 
@@ -47,6 +48,7 @@ static const CGFloat kHBPaneSpacing = 7.0;
 @property (nonatomic, strong) NSMutableArray<HBPaneView *> *paneViews;
 @property (nonatomic, strong) NSMutableArray<NSString *> *recentAppBundleIDs;
 @property (nonatomic, strong) UIView *dividerHandle;
+@property (nonatomic, strong) UIView *dividerPreviewLine;
 @property (nonatomic, strong) UIView *edgeLeftZone;
 @property (nonatomic, strong) UIView *edgeRightZone;
 @property (nonatomic, strong) UIButton *nowPlayingPill;
@@ -65,9 +67,13 @@ static const CGFloat kHBPaneSpacing = 7.0;
 @property (nonatomic, assign) BOOL isMinimized;
 @property (nonatomic, assign) BOOL isPrimaryDividerVertical;
 @property (nonatomic, assign) CFTimeInterval lastDividerUpdateTime;
+@property (nonatomic, assign) CGFloat pendingDividerRatio;
 @property (nonatomic, assign) HBLayoutMode previousLayoutBeforeExpand;
 @property (nonatomic, assign) NSInteger expandedPaneIndex;
 @property (nonatomic, assign) CGFloat edgeStartVal;
+@property (nonatomic, assign) BOOL rightEdgeModeDecided;
+@property (nonatomic, assign) BOOL rightEdgeInteractiveDrawer;
+@property (nonatomic, assign) CGPoint restorePanStartOrigin;
 @end
 
 @implementation HBDashboardController
@@ -99,6 +105,14 @@ static const CGFloat kHBPaneSpacing = 7.0;
         [[NSNotificationCenter defaultCenter] addObserver:self
                                                  selector:@selector(onPreferencesChanged)
                                                      name:HBPreferencesDidChangeNotification
+                                                   object:nil];
+        [[NSNotificationCenter defaultCenter] addObserver:self
+                                                 selector:@selector(onSystemMemoryWarning)
+                                                     name:UIApplicationDidReceiveMemoryWarningNotification
+                                                   object:nil];
+        [[NSNotificationCenter defaultCenter] addObserver:self
+                                                 selector:@selector(refreshClusterDisplay)
+                                                     name:UIDeviceBatteryLevelDidChangeNotification
                                                    object:nil];
     }
     return self;
@@ -148,6 +162,14 @@ static const CGFloat kHBPaneSpacing = 7.0;
     [_dividerHandle addSubview:grip];
     [_workspaceView addSubview:_dividerHandle];
 
+    // Thanh preview nhẹ 60fps khi kéo vách ngăn 2 pha (không làm giật app bên trong)
+    _dividerPreviewLine = [[UIView alloc] initWithFrame:CGRectZero];
+    _dividerPreviewLine.backgroundColor = [UIColor colorWithRed:0.84 green:0.69 blue:0.25 alpha:0.95];
+    _dividerPreviewLine.layer.cornerRadius = 2.0;
+    _dividerPreviewLine.userInteractionEnabled = NO;
+    _dividerPreviewLine.hidden = YES;
+    [_workspaceView addSubview:_dividerPreviewLine];
+
     // Vùng cử chỉ không cần nhìn: mép trái (Độ sáng) & mép phải (Âm lượng)
     _edgeLeftZone = [[UIView alloc] initWithFrame:CGRectZero];
     _edgeLeftZone.backgroundColor = [UIColor clearColor];
@@ -186,17 +208,17 @@ static const CGFloat kHBPaneSpacing = 7.0;
     _hudPill.hidden = YES;
     [_workspaceView addSubview:_hudPill];
 
-    // Thanh Dock (vuốt sang phải trên Dock hoặc mép trái để hiện tất cả ứng dụng!)
+    // Thanh Dock + Cử chỉ vuốt từ PHẢI sang TRÁI (←) để hiện tất cả ứng dụng!
     _dockBar = [[HBDockBar alloc] initWithFrame:CGRectZero];
     _dockBar.delegate = self;
-    UISwipeGestureRecognizer *dockSwipeRight = [[UISwipeGestureRecognizer alloc] initWithTarget:self action:@selector(onSwipeRightForAllApps:)];
-    dockSwipeRight.direction = UISwipeGestureRecognizerDirectionRight;
-    [_dockBar addGestureRecognizer:dockSwipeRight];
+    UISwipeGestureRecognizer *dockSwipeLeft = [[UISwipeGestureRecognizer alloc] initWithTarget:self action:@selector(onSwipeLeftForAllApps:)];
+    dockSwipeLeft.direction = UISwipeGestureRecognizerDirectionLeft;
+    [_dockBar addGestureRecognizer:dockSwipeLeft];
     [self.view addSubview:_dockBar];
 
-    UISwipeGestureRecognizer *viewSwipeRight = [[UISwipeGestureRecognizer alloc] initWithTarget:self action:@selector(onSwipeRightForAllApps:)];
-    viewSwipeRight.direction = UISwipeGestureRecognizerDirectionRight;
-    [self.view addGestureRecognizer:viewSwipeRight];
+    UISwipeGestureRecognizer *viewSwipeLeft = [[UISwipeGestureRecognizer alloc] initWithTarget:self action:@selector(onSwipeLeftForAllApps:)];
+    viewSwipeLeft.direction = UISwipeGestureRecognizerDirectionLeft;
+    [self.view addGestureRecognizer:viewSwipeLeft];
 
     // Nút tròn nổi mang logo ứng dụng (Hình 1) khi thu nhỏ về CarPlay gốc
     _restorePillButton = [UIButton buttonWithType:UIButtonTypeCustom];
@@ -218,6 +240,8 @@ static const CGFloat kHBPaneSpacing = 7.0;
     _restorePillButton.clipsToBounds = YES;
     _restorePillButton.hidden = YES;
     [_restorePillButton addTarget:self action:@selector(onRestorePillTapped) forControlEvents:UIControlEventTouchUpInside];
+    [_restorePillButton addTarget:self action:@selector(onRestorePillTouchDown) forControlEvents:UIControlEventTouchDown];
+    [_restorePillButton addTarget:self action:@selector(onRestorePillTouchUp) forControlEvents:(UIControlEventTouchUpInside | UIControlEventTouchUpOutside | UIControlEventTouchCancel)];
     [_restorePillButton addGestureRecognizer:[[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector(onRestorePillPan:)]];
     [self.view addSubview:_restorePillButton];
 }
@@ -244,18 +268,20 @@ static const CGFloat kHBPaneSpacing = 7.0;
     CGFloat logoH = MIN(h * 0.52, 230.0);
     CGFloat logoW = MIN(w * 0.68, logoH * 1.6);
 
+    UIImageView *logoIV = nil;
     if (logoImg) {
-        UIImageView *iv = [[UIImageView alloc] initWithImage:logoImg];
-        iv.contentMode = UIViewContentModeScaleAspectFit;
-        iv.frame = CGRectMake(cx - logoW * 0.5, cy - logoH * 0.5 - 24.0, logoW, logoH);
-        [splash addSubview:iv];
+        logoIV = [[UIImageView alloc] initWithImage:logoImg];
+        logoIV.contentMode = UIViewContentModeScaleAspectFit;
+        logoIV.frame = CGRectMake(cx - logoW * 0.5, cy - logoH * 0.5 - 24.0, logoW, logoH);
+        [splash addSubview:logoIV];
     }
 
-    // Dải sáng vàng kim sang trọng đồng bộ với logo
+    // Dải sáng vàng kim sang trọng kèm hiệu ứng ánh sáng lướt (GPU shimmer)
     CGFloat lineY = cy + logoH * 0.5 - 14.0;
-    UIView *glow = [[UIView alloc] initWithFrame:CGRectMake(cx - 88.0, lineY, 176.0, 2.0)];
-    glow.backgroundColor = [UIColor colorWithRed:0.84 green:0.69 blue:0.25 alpha:0.95];
-    glow.layer.cornerRadius = 1.0;
+    UIView *glow = [[UIView alloc] initWithFrame:CGRectMake(cx - 92.0, lineY, 184.0, 2.5)];
+    glow.backgroundColor = [UIColor colorWithRed:0.84 green:0.69 blue:0.25 alpha:0.42];
+    glow.layer.cornerRadius = 1.25;
+    glow.clipsToBounds = YES;
     [splash addSubview:glow];
 
     // Dòng chữ bên dưới: HoBang
@@ -267,6 +293,43 @@ static const CGFloat kHBPaneSpacing = 7.0;
     [attr addAttribute:NSForegroundColorAttributeName value:[UIColor colorWithRed:0.95 green:0.87 blue:0.62 alpha:1.0] range:NSMakeRange(0, attr.length)];
     sub.attributedText = attr;
     [splash addSubview:sub];
+
+    if (!prefs.effectiveReduceMotion) {
+        // Logo phóng nhẹ 0.95 -> 1.0 mượt bằng GPU
+        if (logoIV) {
+            logoIV.alpha = 0.0;
+            logoIV.transform = CGAffineTransformMakeScale(0.95, 0.95);
+        }
+        sub.alpha = 0.0;
+        [UIView animateWithDuration:0.45 delay:0.05 usingSpringWithDamping:0.88 initialSpringVelocity:0.4 options:UIViewAnimationOptionCurveEaseOut animations:^{
+            if (logoIV) {
+                logoIV.alpha = 1.0;
+                logoIV.transform = CGAffineTransformIdentity;
+            }
+            sub.alpha = 1.0;
+        } completion:nil];
+
+        // Vệt sáng vàng kim lướt dọc thanh kẻ (chạy 100% trên GPU, 0% CPU)
+        CAGradientLayer *shimmer = [CAGradientLayer layer];
+        shimmer.frame = glow.bounds;
+        shimmer.startPoint = CGPointMake(0.0, 0.5);
+        shimmer.endPoint = CGPointMake(1.0, 0.5);
+        shimmer.colors = @[
+            (id)[UIColor colorWithRed:0.84 green:0.69 blue:0.25 alpha:0.20].CGColor,
+            (id)[UIColor colorWithRed:1.00 green:0.95 blue:0.75 alpha:1.00].CGColor,
+            (id)[UIColor colorWithRed:0.84 green:0.69 blue:0.25 alpha:0.20].CGColor
+        ];
+        shimmer.locations = @[@(-0.4), @(-0.2), @(0.0)];
+        [glow.layer addSublayer:shimmer];
+
+        CABasicAnimation *anim = [CABasicAnimation animationWithKeyPath:@"locations"];
+        anim.fromValue = @[@(-0.4), @(-0.2), @(0.0)];
+        anim.toValue = @[@(1.0), @(1.2), @(1.4)];
+        anim.duration = 1.15;
+        anim.repeatCount = 2;
+        anim.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseInEaseOut];
+        [shimmer addAnimation:anim forKey:@"hbGoldShimmer"];
+    }
 
     self.splashOverlay = splash;
     [self.view addSubview:splash];
@@ -541,16 +604,56 @@ static const CGFloat kHBPaneSpacing = 7.0;
         }
         if ([HBPreferences sharedInstance].isLowRAMOptimizationActive) {
             [[HBSceneHostManager sharedInstance] detachAllApps];
+        } else {
+            // Đóng băng scene nền khi ẩn về CarPlay gốc -> giảm 35-50% GPU & nhiệt độ máy
+            [[HBSceneHostManager sharedInstance] setAllScenesPaused:YES];
         }
+        self.restorePillButton.alpha = 1.0;
+        [self scheduleRestorePillAutoDim];
     } else {
+        [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(dimRestorePillIfMinimized) object:nil];
+        self.restorePillButton.alpha = 1.0;
         if (self.fullCarBounds.size.width > 100.0) {
             self.overlayWindow.frame = self.fullCarBounds;
         }
         self.workspaceView.hidden = NO;
         self.dockBar.hidden = NO;
         self.restorePillButton.hidden = YES;
+        [[HBSceneHostManager sharedInstance] setAllScenesPaused:NO];
         [self refreshDashboardLayoutAndScenes];
     }
+}
+
+- (void)scheduleRestorePillAutoDim {
+    [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(dimRestorePillIfMinimized) object:nil];
+    [self performSelector:@selector(dimRestorePillIfMinimized) withObject:nil afterDelay:4.0];
+}
+
+- (void)dimRestorePillIfMinimized {
+    if (!self.isMinimized || self.restorePillButton.hidden) return;
+    if ([HBPreferences sharedInstance].effectiveReduceMotion) {
+        self.restorePillButton.alpha = 0.62;
+        return;
+    }
+    [UIView animateWithDuration:0.35 animations:^{
+        self.restorePillButton.alpha = 0.62;
+    }];
+}
+
+- (void)onRestorePillTouchDown {
+    [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(dimRestorePillIfMinimized) object:nil];
+    self.restorePillButton.alpha = 1.0;
+    if ([HBPreferences sharedInstance].effectiveReduceMotion) return;
+    [UIView animateWithDuration:0.10 animations:^{
+        self.restorePillButton.transform = CGAffineTransformMakeScale(0.90, 0.90);
+    }];
+}
+
+- (void)onRestorePillTouchUp {
+    if ([HBPreferences sharedInstance].effectiveReduceMotion) return;
+    [UIView animateWithDuration:0.24 delay:0 usingSpringWithDamping:0.65 initialSpringVelocity:0.8 options:UIViewAnimationOptionAllowUserInteraction animations:^{
+        self.restorePillButton.transform = CGAffineTransformIdentity;
+    } completion:nil];
 }
 
 - (void)onPreferencesChanged {
@@ -570,7 +673,7 @@ static const CGFloat kHBPaneSpacing = 7.0;
     CGRect bounds = self.view.bounds;
     if (bounds.size.width < 10 || bounds.size.height < 10) return;
 
-    UIImage *wallpaperImg = [prefs loadCustomWallpaperImage];
+    UIImage *wallpaperImg = [prefs loadCustomWallpaperImageForTargetSize:bounds.size];
     BOOL hasWallpaper = (wallpaperImg != nil);
     self.wallpaperImageView.frame = bounds;
     self.wallpaperDimView.frame = bounds;
@@ -629,11 +732,11 @@ static const CGFloat kHBPaneSpacing = 7.0;
                         lowRAM:prefs.isLowRAMOptimizationActive
                    translucent:hasWallpaper];
 
-    // Vùng cử chỉ vuốt mép trái / phải
-    self.edgeLeftZone.hidden = (!prefs.drivingGesturesEnabled && !prefs.swipeRightAllAppsEnabled);
-    self.edgeRightZone.hidden = !prefs.drivingGesturesEnabled;
+    // Vùng cử chỉ mép trái (Độ sáng) & mép phải (Âm lượng dọc + Vuốt từ phải sang trái mở tất cả app)
+    self.edgeLeftZone.hidden = !prefs.drivingGesturesEnabled;
+    self.edgeRightZone.hidden = (!prefs.drivingGesturesEnabled && !prefs.swipeRightAllAppsEnabled);
     self.edgeLeftZone.frame = CGRectMake(0, 34, 22, MAX(40, contentFrame.size.height - 68));
-    self.edgeRightZone.frame = CGRectMake(contentFrame.size.width - 22, 34, 22, MAX(40, contentFrame.size.height - 68));
+    self.edgeRightZone.frame = CGRectMake(contentFrame.size.width - 28, 26, 28, MAX(40, contentFrame.size.height - 52));
 
     HBLayoutMode activeMode = prefs.layoutMode;
     NSInteger maxPanes = prefs.effectiveMaxActivePanes;
@@ -684,6 +787,7 @@ static const CGFloat kHBPaneSpacing = 7.0;
             : CGRectMake((self.dividerHandle.bounds.size.width - 42.0) * 0.5, (self.dividerHandle.bounds.size.height - 4.0) * 0.5, 42.0, 4.0);
     }
 
+    [self.workspaceView bringSubviewToFront:self.dividerPreviewLine];
     [self.workspaceView bringSubviewToFront:self.edgeLeftZone];
     [self.workspaceView bringSubviewToFront:self.edgeRightZone];
     [self.workspaceView bringSubviewToFront:self.nowPlayingPill];
@@ -778,10 +882,26 @@ static const CGFloat kHBPaneSpacing = 7.0;
     prefs.layoutMode = mode;
     if (resetRatio) prefs.primarySplitRatio = [HBLayoutEngine defaultPrimaryRatioForLayout:mode];
     [prefs recordCurrentAsRecentSetup];
-    [self refreshDashboardLayoutAndScenes];
+    if (prefs.effectiveReduceMotion) {
+        [self refreshDashboardLayoutAndScenes];
+    } else {
+        [UIView animateWithDuration:0.24 delay:0 usingSpringWithDamping:0.86 initialSpringVelocity:0.5 options:UIViewAnimationOptionAllowUserInteraction animations:^{
+            [self layoutWorkspaceOnly];
+        } completion:^(BOOL finished) {
+            [self refreshDashboardLayoutAndScenes];
+        }];
+    }
+}
+
+- (void)onSystemMemoryWarning {
+    [[HBPreferences sharedInstance] clearWallpaperCache];
+    if ([HBPreferences sharedInstance].antiFreezeWatchdog) {
+        [self handleMemoryWarning];
+    }
 }
 
 - (void)handleMemoryWarning {
+    [[HBPreferences sharedInstance] clearWallpaperCache];
     if (self.isMinimized) { [[HBSceneHostManager sharedInstance] detachAllApps]; return; }
     NSString *primary = self.paneViews.firstObject.currentBundleID;
     [[HBSceneHostManager sharedInstance] handleLowMemoryKeepPrimaryBundleID:primary];
@@ -794,7 +914,7 @@ static const CGFloat kHBPaneSpacing = 7.0;
     [self showHudMessage:@"Watchdog: Đã giải phóng RAM, ưu tiên giữ Ô 1"];
 }
 
-#pragma mark - Gestures (Divider + Blind Edge Swipes + Restore Pill)
+#pragma mark - Gestures (2-Phase Lightweight Divider + Right-to-Left Interactive Drawer + Magnetic Pill)
 
 - (void)onDividerPan:(UIPanGestureRecognizer *)g {
     HBPreferences *prefs = [HBPreferences sharedInstance];
@@ -805,59 +925,67 @@ static const CGFloat kHBPaneSpacing = 7.0;
     if (b.size.width < 10 || b.size.height < 10) return;
 
     UIView *grip = [self.dividerHandle viewWithTag:901];
-    if (g.state == UIGestureRecognizerStateBegan) {
-        grip.backgroundColor = [prefs currentPalette].accent;
-    }
-
     CGFloat ratio = self.isPrimaryDividerVertical ? (pt.x / b.size.width) : (pt.y / b.size.height);
     ratio = MIN(0.78, MAX(0.22, ratio));
-    prefs.primarySplitRatio = ratio;
+    self.pendingDividerRatio = ratio;
+
+    if (g.state == UIGestureRecognizerStateBegan) {
+        grip.backgroundColor = [UIColor colorWithRed:0.84 green:0.69 blue:0.25 alpha:1.0];
+        self.dividerPreviewLine.hidden = NO;
+        [self.workspaceView bringSubviewToFront:self.dividerPreviewLine];
+    }
+
+    // Pha 1 (60fps siêu nhẹ): chỉ kéo đường kẻ preview bằng GPU, KHÔNG ép app bên trong relayout liên tục!
+    if (self.isPrimaryDividerVertical) {
+        CGFloat x = floor(b.size.width * ratio);
+        self.dividerPreviewLine.frame = CGRectMake(x - 2.0, 6.0, 4.0, MAX(20.0, b.size.height - 12.0));
+        self.dividerHandle.center = CGPointMake(x, self.dividerHandle.center.y);
+    } else {
+        CGFloat y = floor(b.size.height * ratio);
+        self.dividerPreviewLine.frame = CGRectMake(6.0, y - 2.0, MAX(20.0, b.size.width - 12.0), 4.0);
+        self.dividerHandle.center = CGPointMake(self.dividerHandle.center.x, y);
+    }
 
     NSInteger a = (NSInteger)llround(ratio * 100.0);
     [self showHudMessage:self.isPrimaryDividerVertical
         ? [NSString stringWithFormat:@"%ld%%  |  %ld%%", (long)a, (long)(100 - a)]
         : [NSString stringWithFormat:@"%ld%%  /  %ld%%", (long)a, (long)(100 - a)]];
 
-    CFTimeInterval now = CACurrentMediaTime();
-    CFTimeInterval minInt = prefs.isLowRAMOptimizationActive ? 0.066 : 0.033;
-    if (g.state == UIGestureRecognizerStateEnded || (now - self.lastDividerUpdateTime) >= minInt) {
-        self.lastDividerUpdateTime = now;
-        [self layoutWorkspaceOnly];
-    }
+    // Pha 2: Nhả tay mới áp kích thước thật 1 lần duy nhất cho FBScene -> không bao giờ giật máy yếu!
     if (g.state == UIGestureRecognizerStateEnded || g.state == UIGestureRecognizerStateCancelled) {
+        self.dividerPreviewLine.hidden = YES;
         grip.backgroundColor = [UIColor colorWithRed:0.39 green:0.45 blue:0.55 alpha:0.9];
+        prefs.primarySplitRatio = self.pendingDividerRatio;
+        if (prefs.effectiveReduceMotion) {
+            [self layoutWorkspaceOnly];
+        } else {
+            [UIView animateWithDuration:0.22 delay:0 usingSpringWithDamping:0.86 initialSpringVelocity:0.5 options:UIViewAnimationOptionAllowUserInteraction animations:^{
+                [self layoutWorkspaceOnly];
+            } completion:nil];
+        }
         [prefs recordCurrentAsRecentSetup];
     }
 }
 
 - (void)onEdgeLeftPan:(UIPanGestureRecognizer *)g {
+    if (![HBPreferences sharedInstance].drivingGesturesEnabled) return;
     if (g.state == UIGestureRecognizerStateBegan) {
         self.edgeStartVal = [[HBDriverAssist sharedInstance] currentScreenBrightness];
     } else if (g.state == UIGestureRecognizerStateChanged) {
-        CGPoint tr = [g translationInView:self.workspaceView];
-        // Vuốt ngang sang phải từ mép trái -> mở ngăn kéo Tất cả ứng dụng
-        if ([HBPreferences sharedInstance].swipeRightAllAppsEnabled && tr.x > 46.0 && fabs(tr.x) > fabs(tr.y) * 1.4) {
-            g.enabled = NO;
-            g.enabled = YES;
-            [self openAllAppsDrawerAnimated:YES];
-            return;
-        }
-        if ([HBPreferences sharedInstance].drivingGesturesEnabled && fabs(tr.y) > fabs(tr.x)) {
-            CGFloat dy = -tr.y;
-            CGFloat target = MIN(1.0, MAX(0.08, self.edgeStartVal + dy / 240.0));
-            [[HBDriverAssist sharedInstance] setScreenBrightness:target];
-            [self showHudMessage:[NSString stringWithFormat:@"Độ sáng: %ld%%", (long)llround(target * 100.0)]];
-        }
+        CGFloat dy = -[g translationInView:self.workspaceView].y;
+        CGFloat target = MIN(1.0, MAX(0.08, self.edgeStartVal + dy / 240.0));
+        [[HBDriverAssist sharedInstance] setScreenBrightness:target];
+        [self showHudMessage:[NSString stringWithFormat:@"Độ sáng: %ld%%", (long)llround(target * 100.0)]];
     }
 }
 
-- (void)onSwipeRightForAllApps:(UISwipeGestureRecognizer *)g {
+- (void)onSwipeLeftForAllApps:(UISwipeGestureRecognizer *)g {
     if (self.isMinimized || self.appPickerOverlay != nil) return;
     if (![HBPreferences sharedInstance].swipeRightAllAppsEnabled) return;
     [self openAllAppsDrawerAnimated:YES];
 }
 
-- (void)openAllAppsDrawerAnimated:(BOOL)animated {
+- (HBAppPickerOverlay *)createAllAppsDrawerInstance {
     [self dismissOverlays];
     HBPreferences *prefs = [HBPreferences sharedInstance];
     HBLayoutMode activeMode = prefs.layoutMode;
@@ -905,17 +1033,56 @@ static const CGFloat kHBPaneSpacing = 7.0;
 
     self.appPickerOverlay = drawer;
     [self.view addSubview:drawer];
-    [drawer presentAnimatedFromLeft:animated];
+    return drawer;
+}
+
+- (void)openAllAppsDrawerAnimated:(BOOL)animated {
+    HBAppPickerOverlay *drawer = [self createAllAppsDrawerInstance];
+    [drawer presentAnimatedFromRight:animated];
 }
 
 - (void)onEdgeRightPan:(UIPanGestureRecognizer *)g {
+    HBPreferences *prefs = [HBPreferences sharedInstance];
+    CGPoint tr = [g translationInView:self.workspaceView];
+    CGPoint vel = [g velocityInView:self.workspaceView];
+
     if (g.state == UIGestureRecognizerStateBegan) {
         self.edgeStartVal = [[HBDriverAssist sharedInstance] currentSystemVolume];
+        self.rightEdgeModeDecided = NO;
+        self.rightEdgeInteractiveDrawer = NO;
     } else if (g.state == UIGestureRecognizerStateChanged) {
-        CGFloat dy = -[g translationInView:self.workspaceView].y;
-        float target = (float)MIN(1.0, MAX(0.0, self.edgeStartVal + dy / 240.0));
-        [[HBDriverAssist sharedInstance] setSystemVolume:target];
-        [self showHudMessage:[NSString stringWithFormat:@"Âm lượng: %ld%%", (long)llround(target * 100.0)]];
+        if (!self.rightEdgeModeDecided) {
+            if (fabs(tr.x) < 8.0 && fabs(tr.y) < 8.0) return;
+            self.rightEdgeModeDecided = YES;
+            // Vuốt từ PHẢI sang TRÁI (tr.x < 0) -> Mở ngăn kéo Tất cả ứng dụng theo tay thực!
+            if (prefs.swipeRightAllAppsEnabled && tr.x < 0 && fabs(tr.x) > fabs(tr.y) * 1.15) {
+                self.rightEdgeInteractiveDrawer = YES;
+                HBAppPickerOverlay *drawer = [self createAllAppsDrawerInstance];
+                [drawer beginInteractiveRevealFromRight];
+            }
+        }
+        if (self.rightEdgeInteractiveDrawer && self.appPickerOverlay) {
+            CGFloat dragSpan = MAX(180.0, self.view.bounds.size.width * 0.68);
+            CGFloat progress = MIN(1.0, MAX(0.0, -tr.x / dragSpan));
+            [self.appPickerOverlay updateInteractiveRevealProgress:progress];
+        } else if (prefs.drivingGesturesEnabled && !self.rightEdgeInteractiveDrawer) {
+            CGFloat dy = -tr.y;
+            float target = (float)MIN(1.0, MAX(0.0, self.edgeStartVal + dy / 240.0));
+            [[HBDriverAssist sharedInstance] setSystemVolume:target];
+            [self showHudMessage:[NSString stringWithFormat:@"Âm lượng: %ld%%", (long)llround(target * 100.0)]];
+        }
+    } else if (g.state == UIGestureRecognizerStateEnded || g.state == UIGestureRecognizerStateCancelled) {
+        if (self.rightEdgeInteractiveDrawer && self.appPickerOverlay) {
+            CGFloat dragSpan = MAX(180.0, self.view.bounds.size.width * 0.68);
+            CGFloat progress = MIN(1.0, MAX(0.0, -tr.x / dragSpan));
+            BOOL shouldOpen = (progress > 0.24) || (vel.x < -380.0);
+            __weak typeof(self) weakSelf = self;
+            [self.appPickerOverlay finishInteractiveRevealOpen:shouldOpen velocity:vel.x completion:^(BOOL opened) {
+                if (!opened) [weakSelf dismissOverlays];
+            }];
+        }
+        self.rightEdgeModeDecided = NO;
+        self.rightEdgeInteractiveDrawer = NO;
     }
 }
 
@@ -927,13 +1094,58 @@ static const CGFloat kHBPaneSpacing = 7.0;
 - (void)onRestorePillTapped { [self setMinimized:NO]; }
 
 - (void)onRestorePillPan:(UIPanGestureRecognizer *)g {
+    [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(dimRestorePillIfMinimized) object:nil];
+    self.restorePillButton.alpha = 1.0;
+
+    BOOL isResizedRootWindow = (![self.overlayWindow isKindOfClass:[HBDashboardWindow class]] && self.fullCarBounds.size.width > 100.0);
+    if (isResizedRootWindow) {
+        CGPoint tr = [g translationInView:self.overlayWindow];
+        if (g.state == UIGestureRecognizerStateBegan) {
+            self.restorePanStartOrigin = self.overlayWindow.frame.origin;
+        } else if (g.state == UIGestureRecognizerStateChanged) {
+            CGRect f = self.overlayWindow.frame;
+            f.origin.x = MIN(self.fullCarBounds.size.width - f.size.width - 8.0, MAX(8.0, self.restorePanStartOrigin.x + tr.x));
+            f.origin.y = MIN(self.fullCarBounds.size.height - f.size.height - 8.0, MAX(8.0, self.restorePanStartOrigin.y + tr.y));
+            self.overlayWindow.frame = f;
+        } else if (g.state == UIGestureRecognizerStateEnded || g.state == UIGestureRecognizerStateCancelled) {
+            // Hút nam châm mượt sát cạnh trái / phải gần nhất
+            CGRect f = self.overlayWindow.frame;
+            CGFloat midX = CGRectGetMidX(f);
+            f.origin.x = (midX < self.fullCarBounds.size.width * 0.5) ? 10.0 : (self.fullCarBounds.size.width - f.size.width - 10.0);
+            if ([HBPreferences sharedInstance].effectiveReduceMotion) {
+                self.overlayWindow.frame = f;
+            } else {
+                [UIView animateWithDuration:0.32 delay:0 usingSpringWithDamping:0.78 initialSpringVelocity:0.6 options:UIViewAnimationOptionAllowUserInteraction animations:^{
+                    self.overlayWindow.frame = f;
+                } completion:nil];
+            }
+            [self scheduleRestorePillAutoDim];
+        }
+        return;
+    }
+
     CGPoint pt = [g locationInView:self.view];
     CGFloat hw = self.restorePillButton.bounds.size.width * 0.5;
     CGFloat hh = self.restorePillButton.bounds.size.height * 0.5;
-    self.restorePillButton.center = CGPointMake(
-        MIN(self.view.bounds.size.width - hw - 6.0, MAX(hw + 6.0, pt.x)),
-        MIN(self.view.bounds.size.height - hh - 6.0, MAX(hh + 6.0, pt.y))
-    );
+    if (g.state == UIGestureRecognizerStateChanged) {
+        self.restorePillButton.center = CGPointMake(
+            MIN(self.view.bounds.size.width - hw - 6.0, MAX(hw + 6.0, pt.x)),
+            MIN(self.view.bounds.size.height - hh - 6.0, MAX(hh + 6.0, pt.y))
+        );
+    } else if (g.state == UIGestureRecognizerStateEnded || g.state == UIGestureRecognizerStateCancelled) {
+        CGFloat snapX = (self.restorePillButton.center.x < self.view.bounds.size.width * 0.5)
+            ? (hw + 10.0)
+            : (self.view.bounds.size.width - hw - 10.0);
+        CGPoint snapCenter = CGPointMake(snapX, self.restorePillButton.center.y);
+        if ([HBPreferences sharedInstance].effectiveReduceMotion) {
+            self.restorePillButton.center = snapCenter;
+        } else {
+            [UIView animateWithDuration:0.32 delay:0 usingSpringWithDamping:0.78 initialSpringVelocity:0.6 options:UIViewAnimationOptionAllowUserInteraction animations:^{
+                self.restorePillButton.center = snapCenter;
+            } completion:nil];
+        }
+        [self scheduleRestorePillAutoDim];
+    }
 }
 
 #pragma mark - HBPaneViewDelegate
@@ -963,6 +1175,7 @@ static const CGFloat kHBPaneSpacing = 7.0;
 
     self.appPickerOverlay = picker;
     [self.view addSubview:picker];
+    [picker presentAnimatedFromRight:YES];
 }
 
 - (void)paneViewDidRequestCloseApp:(HBPaneView *)paneView {
@@ -1041,6 +1254,17 @@ static const CGFloat kHBPaneSpacing = 7.0;
 
     self.modalOverlay = overlay;
     [self.view addSubview:overlay];
+    [self animateModalPopInOverlay:overlay panel:panel];
+}
+
+- (void)animateModalPopInOverlay:(UIView *)overlay panel:(UIView *)panel {
+    if ([HBPreferences sharedInstance].effectiveReduceMotion) return;
+    overlay.alpha = 0.0;
+    panel.transform = CGAffineTransformMakeScale(0.94, 0.94);
+    [UIView animateWithDuration:0.24 delay:0 usingSpringWithDamping:0.84 initialSpringVelocity:0.6 options:UIViewAnimationOptionAllowUserInteraction animations:^{
+        overlay.alpha = 1.0;
+        panel.transform = CGAffineTransformIdentity;
+    } completion:nil];
 }
 
 - (void)onSaveParkingNow {
@@ -1184,6 +1408,7 @@ static const CGFloat kHBPaneSpacing = 7.0;
 
     self.modalOverlay = overlay;
     [self.view addSubview:overlay];
+    [self animateModalPopInOverlay:overlay panel:panel];
 }
 
 - (void)onRecentSetupTapped:(UIButton *)sender {

@@ -15,7 +15,11 @@ NS_ASSUME_NONNULL_BEGIN
 
 - (void)reloadAppsForPaneIndex:(NSInteger)paneIndex;
 - (void)reloadAllInstalledAppsForPaneIndex:(NSInteger)paneIndex visiblePaneCount:(NSInteger)paneCount;
+- (void)presentAnimatedFromRight:(BOOL)fromRight;
 - (void)presentAnimatedFromLeft:(BOOL)fromLeft;
+- (void)beginInteractiveRevealFromRight;
+- (void)updateInteractiveRevealProgress:(CGFloat)progress;
+- (void)finishInteractiveRevealOpen:(BOOL)shouldOpen velocity:(CGFloat)velocityX completion:(void (^_Nullable)(BOOL opened))completion;
 - (void)dismissAnimatedWithCompletion:(void (^_Nullable)(void))completion;
 @end
 

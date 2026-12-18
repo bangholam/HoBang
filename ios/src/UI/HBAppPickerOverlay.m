@@ -57,6 +57,7 @@
 @property (nonatomic, strong) NSArray<HBAppEntry *> *apps;
 @property (nonatomic, strong) NSCache<NSString *, UIImage *> *iconCache;
 @property (nonatomic, assign) BOOL drawerStyle;
+@property (nonatomic, assign) BOOL interactiveTracking;
 @property (nonatomic, assign) NSInteger visiblePaneCount;
 @end
 
@@ -84,10 +85,13 @@
         _panelView.layer.borderColor = [UIColor colorWithRed:0.18 green:0.22 blue:0.32 alpha:1.0].CGColor;
         [self addSubview:_panelView];
 
-        // Vuốt sang trái trên ngăn kéo để đóng nhanh
-        UISwipeGestureRecognizer *swipeLeft = [[UISwipeGestureRecognizer alloc] initWithTarget:self action:@selector(onCloseTapped)];
-        swipeLeft.direction = UISwipeGestureRecognizerDirectionLeft;
-        [self addGestureRecognizer:swipeLeft];
+        // Vuốt từ trái sang phải (→) trên ngăn kéo để đóng mượt theo tay
+        UIPanGestureRecognizer *closePan = [[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector(onDrawerDismissPan:)];
+        [_panelView addGestureRecognizer:closePan];
+
+        UISwipeGestureRecognizer *swipeRight = [[UISwipeGestureRecognizer alloc] initWithTarget:self action:@selector(onCloseTapped)];
+        swipeRight.direction = UISwipeGestureRecognizerDirectionRight;
+        [self addGestureRecognizer:swipeRight];
 
         _titleLabel = [[UILabel alloc] initWithFrame:CGRectZero];
         _titleLabel.text = @"Tất cả ứng dụng";
@@ -136,8 +140,10 @@
     _backdropView.frame = self.bounds;
 
     if (self.drawerStyle) {
-        CGFloat panelW = MIN(self.bounds.size.width - 28.0, MAX(340.0, self.bounds.size.width * 0.86));
-        _panelView.frame = CGRectMake(10.0, 10.0, panelW, self.bounds.size.height - 20.0);
+        if (!self.interactiveTracking) {
+            CGFloat panelW = MIN(self.bounds.size.width - 28.0, MAX(340.0, self.bounds.size.width * 0.86));
+            _panelView.frame = CGRectMake(self.bounds.size.width - panelW - 10.0, 10.0, panelW, self.bounds.size.height - 20.0);
+        }
     } else {
         CGFloat mx = MAX(18.0, self.bounds.size.width * 0.06);
         CGFloat my = MAX(14.0, self.bounds.size.height * 0.06);
@@ -234,7 +240,7 @@
     self.drawerStyle = YES;
     self.visiblePaneCount = MAX(1, MIN(4, paneCount));
     self.targetPaneIndex = MAX(0, MIN(self.visiblePaneCount - 1, paneIndex));
-    _titleLabel.text = @"Tất cả ứng dụng (Vuốt ← để đóng)";
+    _titleLabel.text = @"Tất cả ứng dụng (Vuốt → để đóng)";
 
     [self.paneSegment removeAllSegments];
     for (NSInteger i = 0; i < self.visiblePaneCount; i++) {
@@ -247,33 +253,119 @@
     [self setNeedsLayout];
 }
 
-- (void)presentAnimatedFromLeft:(BOOL)fromLeft {
+- (CGRect)openDrawerPanelFrame {
+    CGFloat panelW = MIN(self.bounds.size.width - 28.0, MAX(340.0, self.bounds.size.width * 0.86));
+    return CGRectMake(self.bounds.size.width - panelW - 10.0, 10.0, panelW, self.bounds.size.height - 20.0);
+}
+
+- (void)beginInteractiveRevealFromRight {
     [self layoutIfNeeded];
-    if (!fromLeft) return;
-
-    CGRect finalFrame = self.panelView.frame;
-    CGRect startFrame = finalFrame;
-    startFrame.origin.x = -finalFrame.size.width - 20.0;
-    self.panelView.frame = startFrame;
+    self.interactiveTracking = YES;
+    CGRect openF = [self openDrawerPanelFrame];
+    CGRect closedF = openF;
+    closedF.origin.x = self.bounds.size.width + 16.0;
+    self.panelView.frame = closedF;
     self.backdropView.alpha = 0.0;
+}
 
-    [UIView animateWithDuration:0.26 delay:0 options:UIViewAnimationOptionCurveEaseOut animations:^{
-        self.panelView.frame = finalFrame;
+- (void)updateInteractiveRevealProgress:(CGFloat)progress {
+    CGFloat p = MIN(1.0, MAX(0.0, progress));
+    CGRect openF = [self openDrawerPanelFrame];
+    CGFloat closedX = self.bounds.size.width + 16.0;
+    CGRect cur = openF;
+    cur.origin.x = closedX + (openF.origin.x - closedX) * p;
+    self.panelView.frame = cur;
+    self.backdropView.alpha = p;
+}
+
+- (void)finishInteractiveRevealOpen:(BOOL)shouldOpen velocity:(CGFloat)velocityX completion:(void (^_Nullable)(BOOL opened))completion {
+    CGRect openF = [self openDrawerPanelFrame];
+    CGRect target = openF;
+    if (!shouldOpen) {
+        target.origin.x = self.bounds.size.width + 20.0;
+    }
+    BOOL reduce = [HBPreferences sharedInstance].effectiveReduceMotion;
+    if (reduce) {
+        self.panelView.frame = target;
+        self.backdropView.alpha = shouldOpen ? 1.0 : 0.0;
+        self.interactiveTracking = NO;
+        if (completion) completion(shouldOpen);
+        return;
+    }
+    CGFloat normVel = MIN(2.0, fabs(velocityX) / MAX(200.0, openF.size.width));
+    [UIView animateWithDuration:(shouldOpen ? 0.32 : 0.22)
+                          delay:0
+         usingSpringWithDamping:(shouldOpen ? 0.84 : 0.94)
+          initialSpringVelocity:MAX(0.4, normVel)
+                        options:UIViewAnimationOptionAllowUserInteraction
+                     animations:^{
+        self.panelView.frame = target;
+        self.backdropView.alpha = shouldOpen ? 1.0 : 0.0;
+    } completion:^(BOOL finished) {
+        self.interactiveTracking = NO;
+        if (completion) completion(shouldOpen);
+    }];
+}
+
+- (void)onDrawerDismissPan:(UIPanGestureRecognizer *)g {
+    if (!self.drawerStyle) return;
+    CGPoint tr = [g translationInView:self];
+    CGPoint vel = [g velocityInView:self];
+    CGRect openF = [self openDrawerPanelFrame];
+    if (g.state == UIGestureRecognizerStateBegan) {
+        if (fabs(tr.y) > fabs(tr.x) * 1.2) return;
+        self.interactiveTracking = YES;
+    } else if (g.state == UIGestureRecognizerStateChanged) {
+        if (!self.interactiveTracking) return;
+        CGFloat dx = MAX(0.0, tr.x);
+        CGFloat progress = 1.0 - (dx / MAX(120.0, openF.size.width));
+        [self updateInteractiveRevealProgress:progress];
+    } else if (g.state == UIGestureRecognizerStateEnded || g.state == UIGestureRecognizerStateCancelled) {
+        if (!self.interactiveTracking) return;
+        BOOL shouldClose = (tr.x > openF.size.width * 0.25) || (vel.x > 420.0);
+        __weak typeof(self) weakSelf = self;
+        [self finishInteractiveRevealOpen:!shouldClose velocity:vel.x completion:^(BOOL opened) {
+            if (!opened && weakSelf.onCancel) {
+                weakSelf.onCancel();
+            }
+        }];
+    }
+}
+
+- (void)presentAnimatedFromLeft:(BOOL)fromLeft {
+    [self presentAnimatedFromRight:fromLeft];
+}
+
+- (void)presentAnimatedFromRight:(BOOL)fromRight {
+    [self layoutIfNeeded];
+    BOOL reduce = [HBPreferences sharedInstance].effectiveReduceMotion;
+    if (!fromRight || reduce) {
+        self.panelView.frame = self.drawerStyle ? [self openDrawerPanelFrame] : self.panelView.frame;
         self.backdropView.alpha = 1.0;
-    } completion:nil];
+        return;
+    }
+
+    if (self.drawerStyle) {
+        [self beginInteractiveRevealFromRight];
+        [self finishInteractiveRevealOpen:YES velocity:520.0 completion:nil];
+    } else {
+        self.panelView.transform = CGAffineTransformMakeScale(0.94, 0.94);
+        self.panelView.alpha = 0.0;
+        self.backdropView.alpha = 0.0;
+        [UIView animateWithDuration:0.26 delay:0 usingSpringWithDamping:0.84 initialSpringVelocity:0.6 options:UIViewAnimationOptionAllowUserInteraction animations:^{
+            self.panelView.transform = CGAffineTransformIdentity;
+            self.panelView.alpha = 1.0;
+            self.backdropView.alpha = 1.0;
+        } completion:nil];
+    }
 }
 
 - (void)dismissAnimatedWithCompletion:(void (^_Nullable)(void))completion {
-    if (!self.drawerStyle) {
+    if (!self.drawerStyle || [HBPreferences sharedInstance].effectiveReduceMotion) {
         if (completion) completion();
         return;
     }
-    CGRect endFrame = self.panelView.frame;
-    endFrame.origin.x = -endFrame.size.width - 20.0;
-    [UIView animateWithDuration:0.20 delay:0 options:UIViewAnimationOptionCurveEaseIn animations:^{
-        self.panelView.frame = endFrame;
-        self.backdropView.alpha = 0.0;
-    } completion:^(BOOL finished) {
+    [self finishInteractiveRevealOpen:NO velocity:480.0 completion:^(BOOL opened) {
         if (completion) completion();
     }];
 }
@@ -303,6 +395,22 @@
     cell.nameLabel.text = e.displayName;
     cell.iconView.image = [self iconForBundleID:e.bundleIdentifier];
     return cell;
+}
+
+- (void)collectionView:(UICollectionView *)cv didHighlightItemAtIndexPath:(NSIndexPath *)ip {
+    UICollectionViewCell *cell = [cv cellForItemAtIndexPath:ip];
+    if (!cell || [HBPreferences sharedInstance].effectiveReduceMotion) return;
+    [UIView animateWithDuration:0.10 animations:^{
+        cell.transform = CGAffineTransformMakeScale(0.92, 0.92);
+    }];
+}
+
+- (void)collectionView:(UICollectionView *)cv didUnhighlightItemAtIndexPath:(NSIndexPath *)ip {
+    UICollectionViewCell *cell = [cv cellForItemAtIndexPath:ip];
+    if (!cell || [HBPreferences sharedInstance].effectiveReduceMotion) return;
+    [UIView animateWithDuration:0.20 delay:0 usingSpringWithDamping:0.65 initialSpringVelocity:0.8 options:UIViewAnimationOptionAllowUserInteraction animations:^{
+        cell.transform = CGAffineTransformIdentity;
+    } completion:nil];
 }
 
 - (void)collectionView:(UICollectionView *)cv didSelectItemAtIndexPath:(NSIndexPath *)ip {

@@ -1,4 +1,5 @@
 #import "HBDockBar.h"
+#import "Core/HBPreferences.h"
 #import "HoBangPrivateHeaders.h"
 
 @interface HBDockBar ()
@@ -39,6 +40,7 @@
         // 1. Cụm trên cùng: Đồng hồ + GPS tốc độ + Pin + Chuyến đi
         _clusterControl = [[UIControl alloc] initWithFrame:CGRectZero];
         [_clusterControl addTarget:self action:@selector(onCluster) forControlEvents:UIControlEventTouchUpInside];
+        [self attachTactileFeedbackToControl:_clusterControl];
         [self addSubview:_clusterControl];
 
         _clockLabel = [[UILabel alloc] initWithFrame:CGRectZero];
@@ -78,6 +80,7 @@
             appBtn.layer.borderWidth = 1.0;
             appBtn.imageView.contentMode = UIViewContentModeScaleAspectFill;
             [appBtn addTarget:self action:@selector(onRecentAppTapped:) forControlEvents:UIControlEventTouchUpInside];
+            [self attachTactileFeedbackToControl:appBtn];
             appBtn.hidden = YES;
             [self addSubview:appBtn];
             [_recentAppButtons addObject:appBtn];
@@ -120,7 +123,35 @@
     [btn setImage:[img imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate] forState:UIControlStateNormal];
     btn.layer.cornerRadius = 10.0;
     btn.clipsToBounds = YES;
+    [self attachTactileFeedbackToControl:btn];
     return btn;
+}
+
+- (void)attachTactileFeedbackToControl:(UIControl *)ctrl {
+    [ctrl addTarget:self action:@selector(onControlTouchDown:) forControlEvents:UIControlEventTouchDown];
+    [ctrl addTarget:self action:@selector(onControlTouchUp:) forControlEvents:(UIControlEventTouchUpInside | UIControlEventTouchUpOutside | UIControlEventTouchCancel)];
+}
+
+- (void)onControlTouchDown:(UIControl *)ctrl {
+    if ([HBPreferences sharedInstance].effectiveReduceMotion) {
+        ctrl.alpha = 0.72;
+        return;
+    }
+    [UIView animateWithDuration:0.11 delay:0 options:(UIViewAnimationOptionAllowUserInteraction | UIViewAnimationOptionCurveEaseOut) animations:^{
+        ctrl.transform = CGAffineTransformMakeScale(0.90, 0.90);
+        ctrl.alpha = 0.85;
+    } completion:nil];
+}
+
+- (void)onControlTouchUp:(UIControl *)ctrl {
+    if ([HBPreferences sharedInstance].effectiveReduceMotion) {
+        ctrl.alpha = 1.0;
+        return;
+    }
+    [UIView animateWithDuration:0.24 delay:0 usingSpringWithDamping:0.62 initialSpringVelocity:0.9 options:UIViewAnimationOptionAllowUserInteraction animations:^{
+        ctrl.transform = CGAffineTransformIdentity;
+        ctrl.alpha = 1.0;
+    } completion:nil];
 }
 
 - (nullable UIImage *)iconForBundleID:(NSString *)bid {

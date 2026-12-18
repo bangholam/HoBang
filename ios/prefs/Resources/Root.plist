@@ -321,6 +321,18 @@
 			<key>defaults</key>
 			<string>com.hobang.carplay.prefs</string>
 			<key>key</key>
+			<string>dockTransparent</string>
+			<key>label</key>
+			<string>Thanh Dock trong suốt (Tắt = Nền đậm)</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.hobang.carplay.prefs</string>
+			<key>key</key>
 			<string>showClockAndBattery</string>
 			<key>label</key>
 			<string>Hiện Đồng hồ &amp; Pin trên Dock</string>

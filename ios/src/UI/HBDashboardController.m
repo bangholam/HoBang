@@ -246,7 +246,7 @@ static const CGFloat kHBPaneSpacing = 7.0;
     [self.view addSubview:_restorePillButton];
 }
 
-#pragma mark - CarPlay Splash Screen (Bắt buộc 5 giây • Logo thương hiệu + hiệu ứng tải vào ứng dụng)
+#pragma mark - CarPlay Splash Screen (Bắt buộc 7 giây • Logo thương hiệu + hiệu ứng tải vào ứng dụng)
 
 - (void)showSplashOverlay {
     HBPreferences *prefs = [HBPreferences sharedInstance];
@@ -255,7 +255,7 @@ static const CGFloat kHBPaneSpacing = 7.0;
     UIView *splash = [[UIView alloc] initWithFrame:self.view.bounds];
     splash.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     splash.backgroundColor = [UIColor colorWithRed:0.03 green:0.04 blue:0.06 alpha:1.0];
-    splash.userInteractionEnabled = YES; // Chặn chạm xuyên xuống trong 5 giây khởi động bắt buộc
+    splash.userInteractionEnabled = YES; // Chặn chạm xuyên xuống trong 7 giây khởi động bắt buộc
 
     CGFloat w = splash.bounds.size.width;
     CGFloat h = splash.bounds.size.height;
@@ -351,7 +351,7 @@ static const CGFloat kHBPaneSpacing = 7.0;
     self.splashOverlay = splash;
     [self.view addSubview:splash];
 
-    // Giai đoạn tải mượt 0% -> 38% -> 74% -> 95% -> 100% trong đúng 5.0 giây bắt buộc
+    // Giai đoạn tải mượt 0% -> 32% -> 58% -> 82% -> 96% -> 100% trong đúng 7.0 giây bắt buộc
     __weak typeof(self) weakSelf = self;
     __weak UIView *weakSplash = splash;
     __weak UIView *weakFill = fill;
@@ -371,18 +371,21 @@ static const CGFloat kHBPaneSpacing = 7.0;
         }
     };
 
-    animateProgressTo(0.38, 1.4, @"Đang khởi động HoBang • 38%");
+    animateProgressTo(0.32, 1.5, @"Đang khởi động HoBang • 32%");
 
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-        animateProgressTo(0.74, 1.5, @"Đang kết nối hệ thống CarPlay • 74%");
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.6 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        animateProgressTo(0.58, 1.7, @"Đang kết nối hệ thống CarPlay • 58%");
     });
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(3.1 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-        animateProgressTo(0.95, 1.2, @"Đang tải ứng dụng của bạn • 95%");
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(3.4 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        animateProgressTo(0.82, 1.6, @"Đang tối ưu giao diện chia màn hình • 82%");
     });
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(4.4 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-        animateProgressTo(1.00, 0.45, @"Sẵn sàng • 100%");
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(5.1 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        animateProgressTo(0.96, 1.1, @"Đang tải ứng dụng của bạn • 96%");
     });
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(5.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(6.3 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        animateProgressTo(1.00, 0.55, @"Sẵn sàng • 100%");
+    });
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(7.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         if (weakSelf && weakSplash && weakSelf.splashOverlay == weakSplash) {
             [weakSelf dismissSplash];
         }

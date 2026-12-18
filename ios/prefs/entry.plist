@@ -10,6 +10,8 @@
 		<string>PSLinkCell</string>
 		<key>detail</key>
 		<string>HBRootListController</string>
+		<key>icon</key>
+		<string>HoBangIcon.png</string>
 		<key>isController</key>
 		<true/>
 		<key>label</key>

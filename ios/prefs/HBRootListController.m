@@ -1,5 +1,6 @@
 #import "HBRootListController.h"
 #import "HBTypes.h"
+#import "HBIconData.h"
 #import <Preferences/PSSpecifier.h>
 #import <CoreFoundation/CoreFoundation.h>
 #import <spawn.h>
@@ -53,10 +54,27 @@ extern char **environ;
 
     UIView *card = [[UIView alloc] init];
     card.translatesAutoresizingMaskIntoConstraints = NO;
-    card.backgroundColor = [UIColor colorWithRed:0.05 green:0.08 blue:0.15 alpha:1.0];
+    card.backgroundColor = [UIColor colorWithRed:0.05 green:0.07 blue:0.12 alpha:1.0];
     card.layer.cornerRadius = 16.0;
+    card.layer.borderWidth = 1.0;
+    card.layer.borderColor = [UIColor colorWithRed:0.83 green:0.69 blue:0.22 alpha:0.35].CGColor;
     card.clipsToBounds = YES;
     [header addSubview:card];
+
+    UIView *iconTile = [[UIView alloc] init];
+    iconTile.translatesAutoresizingMaskIntoConstraints = NO;
+    iconTile.backgroundColor = [UIColor colorWithRed:0.04 green:0.05 blue:0.09 alpha:1.0];
+    iconTile.layer.cornerRadius = 12.0;
+    iconTile.layer.borderWidth = 1.0;
+    iconTile.layer.borderColor = [UIColor colorWithRed:0.83 green:0.69 blue:0.22 alpha:0.55].CGColor;
+    iconTile.clipsToBounds = YES;
+    [card addSubview:iconTile];
+
+    NSData *iconData = [NSData dataWithBytesNoCopy:(void *)kHBIconPNGBytes length:kHBIconPNGSize freeWhenDone:NO];
+    UIImageView *iconView = [[UIImageView alloc] initWithImage:[UIImage imageWithData:iconData]];
+    iconView.translatesAutoresizingMaskIntoConstraints = NO;
+    iconView.contentMode = UIViewContentModeScaleAspectFit;
+    [iconTile addSubview:iconView];
 
     UILabel *titleLbl = [[UILabel alloc] init];
     titleLbl.translatesAutoresizingMaskIntoConstraints = NO;
@@ -71,7 +89,7 @@ extern char **environ;
                    (unsigned long)ramMB,
                    isLowRAM ? @" (Tự bật LITE)" : @" (Hiệu năng tối đa)"];
     subLbl.textColor = isLowRAM ? [UIColor colorWithRed:0.96 green:0.62 blue:0.04 alpha:1.0]
-                                : [UIColor colorWithRed:0.38 green:0.65 blue:0.98 alpha:1.0];
+                                : [UIColor colorWithRed:0.90 green:0.78 blue:0.42 alpha:1.0];
     subLbl.font = [UIFont systemFontOfSize:13 weight:UIFontWeightSemibold];
     subLbl.adjustsFontSizeToFitWidth = YES;
     subLbl.minimumScaleFactor = 0.75;
@@ -83,12 +101,22 @@ extern char **environ;
         [card.topAnchor constraintEqualToAnchor:header.topAnchor constant:12],
         [card.bottomAnchor constraintEqualToAnchor:header.bottomAnchor constant:-8],
 
-        [titleLbl.leadingAnchor constraintEqualToAnchor:card.leadingAnchor constant:16],
-        [titleLbl.trailingAnchor constraintEqualToAnchor:card.trailingAnchor constant:-16],
+        [iconTile.leadingAnchor constraintEqualToAnchor:card.leadingAnchor constant:14],
+        [iconTile.centerYAnchor constraintEqualToAnchor:card.centerYAnchor],
+        [iconTile.widthAnchor constraintEqualToConstant:52],
+        [iconTile.heightAnchor constraintEqualToConstant:52],
+
+        [iconView.leadingAnchor constraintEqualToAnchor:iconTile.leadingAnchor constant:6],
+        [iconView.trailingAnchor constraintEqualToAnchor:iconTile.trailingAnchor constant:-6],
+        [iconView.topAnchor constraintEqualToAnchor:iconTile.topAnchor constant:6],
+        [iconView.bottomAnchor constraintEqualToAnchor:iconTile.bottomAnchor constant:-6],
+
+        [titleLbl.leadingAnchor constraintEqualToAnchor:iconTile.trailingAnchor constant:14],
+        [titleLbl.trailingAnchor constraintEqualToAnchor:card.trailingAnchor constant:-14],
         [titleLbl.topAnchor constraintEqualToAnchor:card.topAnchor constant:16],
 
-        [subLbl.leadingAnchor constraintEqualToAnchor:card.leadingAnchor constant:16],
-        [subLbl.trailingAnchor constraintEqualToAnchor:card.trailingAnchor constant:-16],
+        [subLbl.leadingAnchor constraintEqualToAnchor:iconTile.trailingAnchor constant:14],
+        [subLbl.trailingAnchor constraintEqualToAnchor:card.trailingAnchor constant:-14],
         [subLbl.topAnchor constraintEqualToAnchor:titleLbl.bottomAnchor constant:4]
     ]];
 

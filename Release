@@ -1,33 +1,33 @@
 Origin: HoBang CarPlay
 Label: HoBang CarPlay
 Suite: stable
-Version: 1.6.11
+Version: 1.6.14
 Codename: ios
-Date: Fri, 18 Dec 2026 04:33:11 GMT
+Date: Fri, 18 Dec 2026 04:41:22 GMT
 Architectures: iphoneos-arm iphoneos-arm64 iphoneos-arm64e
 Components: main
 Description: HoBang CarPlay Split-Screen Official Sileo Repo
 MD5Sum:
- 3e8f1ee8c5e816967bcfedad53f8ec45             1827 Packages
- 3ea685f84ca3e6c87b99936fff046869              910 Packages.bz2
- d44611b8b5fc1347abba34c73cd368ca              742 Packages.gz
- 5e818712b7e8b2682a3fdc1dffa525c0              796 Packages.xz
- 606ace6769a6794c0c39a01149671250              735 Packages.zst
+ 11019cd9190e037d2e9636215bb25d7f             1827 Packages
+ c65a1ec88e708a3059845a24ba95180c              895 Packages.bz2
+ 3c2900de89ee03b557073546b8652cea              742 Packages.gz
+ c7f5a6c96782eec8b569b9ed59872d35              800 Packages.xz
+ b3fba5128474d0162af600d5eb3db4bc              734 Packages.zst
 SHA1:
- 1b82d5476c700593af525e6a8e0e42d9df8dfdfa             1827 Packages
- 175cf16229fa228a6d80c5e94484d2f891f33364              910 Packages.bz2
- 4f0c890db05e41e018718bfd339f1a94c223178d              742 Packages.gz
- 28df6674d1573f47a5d5ff4b974f632140f6794c              796 Packages.xz
- 069233d302fa35bbec5740e954d3d6936c0ee756              735 Packages.zst
+ e8f49ff0269960d26594f268281ecdf7d000ba7b             1827 Packages
+ 38e5c9301d88db3cebec4b2fdd1610aca21a82c1              895 Packages.bz2
+ 1e485859345f4ad850ce23634ddf2121dea347f9              742 Packages.gz
+ dc3ddbfe266702a5afa43a822f67f677a65bf540              800 Packages.xz
+ eef91200daae1a68a319ab7aff549bc2e1e7e86d              734 Packages.zst
 SHA256:
- 28031df8048bb2b438a5db8aaee58ccbaf0a1937349fcd026ce0422bdfdf3ba8             1827 Packages
- faf2df72968e32457bf1c8d4c0045bd9d7df9aef1f257a821a223cd8fefc5569              910 Packages.bz2
- b9762c8a56fc63854d5eafd0ddddf46c69b2c3c5db798e1710aff60e95760869              742 Packages.gz
- b391a85ddf3466cd8f11b42a534301bb437a3a437c3a41a0b0aae5f3170178a0              796 Packages.xz
- 092f939c66ef7581dda8650a5d9f5312b404ace58c84df6e92696f47dd20a6e5              735 Packages.zst
+ e771dc36a64326e51f6cbf442433f6d7be95914ff4aa23e47957669a7f649795             1827 Packages
+ efe86fbffbc559dbbbd267e6e0a93fec9fb924e560a6749038ec6d16b47b97a8              895 Packages.bz2
+ 6ad9856008de5b5bd7792e6e07b18312e8882456c880b45dac8130f96f722041              742 Packages.gz
+ 5231b28504590b02b75736c9902bbb5bd9020e84a438197ff5594f338d68d667              800 Packages.xz
+ c57d92410bd553168e5219fab062a3c9c652be702929c4f16fb204ed7cff652d              734 Packages.zst
 SHA512:
- 7168ab6ce29964a20eba4a505115199a766d4fd4fba4f5e3374b6a9ce1d5308f5d40076a65f34f12b240ee3dabcd0d9c28b9339e5908c9d5212e2e7b591a958d             1827 Packages
- b143a34e4b32fd85ef5120a2f7cb814960969a807577a3ac0976e3c791a585882ada7a23fcf1af01459cb74670804bc624b4b8459ebf541e1bdace5b316adda6              910 Packages.bz2
- 1ba165823f0c903f3215103f8846bd096001f6fb84d008750f42a824c4a1e417ffbeb8d795cfb747e96f53563d2b65013af80d32184e1ea8e8b863c467cf6deb              742 Packages.gz
- 6444d112e0721e0535c341cb65084683f0a0b18105db91729db133c9870a852f8db489665d65cca3702b07e7fc7f8805adb4cdd188a5db144f5ad6125567353a              796 Packages.xz
- d65972d00209bb35b6ac0c6b9af0238af618e561add555eac55f282650232695242c9ae75b1ab3685bd543c34c2b77fd974d2e10ec82ed928c26e46d529728b2              735 Packages.zst
+ aefee390129b9e7bf7076c2648f72b2b2a2ed63a818f90879c0a53866c53e5c86303286d34ae651ebd4c3e7c9968f3df9fb57412c6c3297cc68480b2eee96abd             1827 Packages
+ a9d12d38711892434397659c5cd8eff4c43b064c8db0aaa7d667b9a789b757b28023a96e612cb3582db4d262e9647f4c5fd1ad860d61c2d3b565a97cffb553ad              895 Packages.bz2
+ bb299d67bb44d9051e9042979652ca427f3cf260901b918e535a3b540c86b92c43dddf239c4feceb500e0595bdd09630d8970638a727511360d82e4671e364e7              742 Packages.gz
+ 0c43e393ccb61c64ce0f30612a701ce2306130245a335afe8a53d373052f5d8dff0d3037b071ffcd0680012f062f821f9f271eeb51b7a6e923f7e71ddb3d35fc              800 Packages.xz
+ 3c198c514e61e94e107fcab5cc8ff333253d02e99982305b6653d0fb0fc63ba6644edd2a66cd8dbdf3248b638110ba9107df76cb7eda89bfeb708d112f20972f              734 Packages.zst

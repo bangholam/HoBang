@@ -44,6 +44,7 @@ static const CGFloat kHBPaneSpacing = 7.0;
 @property (nonatomic, strong) UIView *workspaceView;
 @property (nonatomic, strong) HBDockBar *dockBar;
 @property (nonatomic, strong) NSMutableArray<HBPaneView *> *paneViews;
+@property (nonatomic, strong) NSMutableArray<NSString *> *recentAppBundleIDs;
 @property (nonatomic, strong) UIView *dividerHandle;
 @property (nonatomic, strong) UIView *edgeLeftZone;
 @property (nonatomic, strong) UIView *edgeRightZone;
@@ -83,6 +84,7 @@ static const CGFloat kHBPaneSpacing = 7.0;
     self = [super init];
     if (self) {
         _paneViews = [NSMutableArray arrayWithCapacity:4];
+        _recentAppBundleIDs = [NSMutableArray array];
         _pickingForPaneIndex = -1;
         _expandedPaneIndex = -1;
         _previousLayoutBeforeExpand = HBLayoutModeSplitHorizontal;
@@ -605,9 +607,11 @@ static const CGFloat kHBPaneSpacing = 7.0;
 
     self.dockBar.frame = dockFrame;
     self.workspaceView.frame = contentFrame;
+    [self ensureInitialRecentApps];
+    [self.dockBar updateRecentAppBundleIDs:self.recentAppBundleIDs];
     [self.dockBar applyPalette:pal
                         locked:prefs.layoutLocked
-                     showMedia:prefs.showMediaControls
+                    showRecent:prefs.showMediaControls
                        showGPS:prefs.showGPSSpeed
                      showClock:prefs.showClockAndBattery
                      showVoice:prefs.showVoiceButton
@@ -703,8 +707,36 @@ static const CGFloat kHBPaneSpacing = 7.0;
     return bid;
 }
 
+- (void)ensureInitialRecentApps {
+    if (self.recentAppBundleIDs.count >= 3) return;
+    HBPreferences *prefs = [HBPreferences sharedInstance];
+    for (NSString *bid in prefs.paneApps) {
+        if (bid.length > 0 && ![self.recentAppBundleIDs containsObject:bid]) {
+            [self.recentAppBundleIDs addObject:bid];
+        }
+        if (self.recentAppBundleIDs.count >= 3) return;
+    }
+    for (NSString *bid in prefs.enabledApps) {
+        if (bid.length > 0 && ![self.recentAppBundleIDs containsObject:bid]) {
+            [self.recentAppBundleIDs addObject:bid];
+        }
+        if (self.recentAppBundleIDs.count >= 3) return;
+    }
+}
+
+- (void)recordRecentAppBundleID:(NSString *)bundleID {
+    if (bundleID.length == 0) return;
+    [self.recentAppBundleIDs removeObject:bundleID];
+    [self.recentAppBundleIDs insertObject:bundleID atIndex:0];
+    while (self.recentAppBundleIDs.count > 3) {
+        [self.recentAppBundleIDs removeLastObject];
+    }
+    [self.dockBar updateRecentAppBundleIDs:self.recentAppBundleIDs];
+}
+
 - (void)loadBundleID:(NSString *)bundleID intoPane:(HBPaneView *)pane {
     if (bundleID.length == 0 || !pane) return;
+    [self recordRecentAppBundleID:bundleID];
     for (HBPaneView *other in self.paneViews) {
         if (other != pane && [other.currentBundleID isEqualToString:bundleID]) {
             [other setAssignedBundleID:nil displayName:nil];
@@ -1162,6 +1194,35 @@ static const CGFloat kHBPaneSpacing = 7.0;
     [self dismissOverlays];
     self.expandedPaneIndex = -1;
     [self applyLayoutMode:chosen resetRatio:YES];
+}
+
+- (void)dockBar:(HBDockBar *)dockBar didTapRecentAppBundleID:(NSString *)bundleID {
+    if (bundleID.length == 0) return;
+    [self dismissOverlays];
+    HBPreferences *prefs = [HBPreferences sharedInstance];
+    HBLayoutMode activeMode = prefs.layoutMode;
+    NSInteger maxPanes = prefs.effectiveMaxActivePanes;
+    if ([HBLayoutEngine paneCountForLayout:activeMode] > maxPanes) {
+        activeMode = (maxPanes <= 1) ? HBLayoutModeSingleFull : HBLayoutModeSplitHorizontal;
+    }
+    NSInteger visibleCount = [HBLayoutEngine paneCountForLayout:activeMode];
+    // Nếu app đã đang hiển thị sẵn ở 1 ô thì giữ nguyên, không thì mở vào ô trống đầu tiên (hoặc Ô 1)
+    for (NSInteger i = 0; i < visibleCount; i++) {
+        if ([self.paneViews[i].currentBundleID isEqualToString:bundleID]) {
+            [self showHudMessage:[NSString stringWithFormat:@"Đang mở %@", [self displayNameForBundleID:bundleID]]];
+            return;
+        }
+    }
+    NSInteger targetIdx = 0;
+    for (NSInteger i = 0; i < visibleCount; i++) {
+        if (self.paneViews[i].currentBundleID.length == 0) {
+            targetIdx = i;
+            break;
+        }
+    }
+    [prefs setBundleID:bundleID forPaneIndex:targetIdx];
+    [prefs recordCurrentAsRecentSetup];
+    [self loadBundleID:bundleID intoPane:self.paneViews[targetIdx]];
 }
 
 - (void)dockBarDidTapVoice:(HBDockBar *)dockBar {

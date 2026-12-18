@@ -10,11 +10,9 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)dockBarDidTapCluster:(HBDockBar *)dockBar;
 - (void)dockBarDidTapLayoutMenu:(HBDockBar *)dockBar;
 - (void)dockBarDidTapVoice:(HBDockBar *)dockBar;
-- (void)dockBarDidTapPrevTrack:(HBDockBar *)dockBar;
-- (void)dockBarDidTapPlayPause:(HBDockBar *)dockBar;
-- (void)dockBarDidTapNextTrack:(HBDockBar *)dockBar;
 - (void)dockBarDidTapToggleLock:(HBDockBar *)dockBar;
 - (void)dockBarDidTapMinimize:(HBDockBar *)dockBar;
+- (void)dockBar:(HBDockBar *)dockBar didTapRecentAppBundleID:(NSString *)bundleID;
 @end
 
 @interface HBDockBar : UIView
@@ -24,7 +22,7 @@ NS_ASSUME_NONNULL_BEGIN
 
 - (void)applyPalette:(HBThemePalette *)palette
               locked:(BOOL)locked
-           showMedia:(BOOL)showMedia
+           showRecent:(BOOL)showRecent
              showGPS:(BOOL)showGPS
            showClock:(BOOL)showClock
            showVoice:(BOOL)showVoice
@@ -32,6 +30,7 @@ NS_ASSUME_NONNULL_BEGIN
               lowRAM:(BOOL)lowRAM
          translucent:(BOOL)translucent;
 - (void)updateClock:(NSString *)clockStr speedKmh:(NSInteger)kmh batteryText:(NSString *)battStr overheating:(BOOL)hot tripText:(NSString *)tripStr;
+- (void)updateRecentAppBundleIDs:(NSArray<NSString *> *)bundleIDs;
 
 @end
 

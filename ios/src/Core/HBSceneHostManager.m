@@ -17,6 +17,10 @@ static void HBUnblankDisplayServicesIfAvailable(void) {
     }
 }
 
+@interface HBHostedScene ()
+@property (nonatomic, assign) CGRect lastVirtualFrame;
+@end
+
 @implementation HBHostedScene
 @end
 
@@ -24,6 +28,7 @@ static void HBUnblankDisplayServicesIfAvailable(void) {
 @property (nonatomic, strong) NSMutableDictionary<NSString *, HBHostedScene *> *hostedScenes;
 @property (nonatomic, strong) NSMutableDictionary<NSString *, id> *retainedTransactions;
 @property (nonatomic, strong, nullable) FBSDisplayConfiguration *carDisplayConfig;
+@property (nonatomic, strong, nullable) NSTimer *keepAliveTimer;
 @property (nonatomic, assign) NSUInteger presenterSeq;
 @end
 
@@ -310,21 +315,88 @@ static void HBUnblankDisplayServicesIfAvailable(void) {
     });
 }
 
+- (CGFloat)effectiveScaleForContainerSize:(CGSize)size userScale:(CGFloat)userScale {
+    CGFloat cw = MAX(120.0, size.width);
+    CGFloat ch = MAX(120.0, size.height);
+    // Tự động tính tỉ lệ ảo chuẩn kích thước iPhone để giao diện app (Google Maps, YouTube...)
+    // KHÔNG bị phóng quá khổ hay cắt chữ trên màn hình CarPlay 800x480
+    CGFloat minVW = (cw >= ch) ? 680.0 : 390.0;
+    CGFloat minVH = (cw >= ch) ? 440.0 : 620.0;
+    CGFloat autoFit = MIN(1.0, MIN(cw / minVW, ch / minVH));
+    CGFloat u = MIN(1.25, MAX(0.65, userScale));
+    return MAX(0.35, MIN(1.0, autoFit * u));
+}
+
+- (void)startKeepAliveTimerIfNeeded {
+    if (self.keepAliveTimer || self.hostedScenes.count == 0) return;
+    __weak typeof(self) weakSelf = self;
+    self.keepAliveTimer = [NSTimer scheduledTimerWithTimeInterval:1.2 repeats:YES block:^(NSTimer *timer) {
+        [weakSelf enforceAllHostedScenesForegroundAndAligned];
+    }];
+}
+
+- (void)stopKeepAliveTimerIfIdle {
+    if (self.hostedScenes.count == 0 && self.keepAliveTimer) {
+        [self.keepAliveTimer invalidate];
+        self.keepAliveTimer = nil;
+    }
+}
+
+- (void)enforceAllHostedScenesForegroundAndAligned {
+    if (self.hostedScenes.count == 0) {
+        [self stopKeepAliveTimerIfIdle];
+        return;
+    }
+    HBUnblankDisplayServicesIfAvailable();
+    FBSDisplayConfiguration *mainCfg = [self mainDisplayConfig];
+    for (HBHostedScene *rec in [self.hostedScenes.allValues copy]) {
+        if (!rec.scene) continue;
+        @try {
+            FBSSceneSettings *cur = rec.scene.settings;
+            CGRect targetVF = rec.lastVirtualFrame;
+            if (targetVF.size.width < 100.0 || targetVF.size.height < 100.0) continue;
+            BOOL needsUpdate = NO;
+            if (!cur.isForeground || cur.isBackgrounded) needsUpdate = YES;
+            if (fabs(cur.frame.size.width - targetVF.size.width) > 4.0 ||
+                fabs(cur.frame.size.height - targetVF.size.height) > 4.0) {
+                needsUpdate = YES;
+            }
+            if (needsUpdate) {
+                [self applySceneSettings:rec.scene frame:targetVF displayConfig:mainCfg foreground:YES];
+            }
+            if (rec.hostedView && rec.hostedView.superview) {
+                [self alignHostedView:rec.hostedView virtualFrame:targetVF containerSize:rec.hostedView.superview.bounds.size];
+            }
+        } @catch (NSException *e) {}
+    }
+}
+
+- (void)alignHostedView:(UIView *)presView virtualFrame:(CGRect)vf containerSize:(CGSize)cSize {
+    if (!presView || cSize.width < 10.0 || cSize.height < 10.0 || vf.size.width < 10.0 || vf.size.height < 10.0) return;
+    CGFloat sx = cSize.width / vf.size.width;
+    CGFloat sy = cSize.height / vf.size.height;
+    presView.transform = CGAffineTransformIdentity;
+    presView.layer.anchorPoint = CGPointMake(0.5, 0.5);
+    presView.bounds = CGRectMake(0, 0, vf.size.width, vf.size.height);
+    presView.center = CGPointMake(cSize.width * 0.5, cSize.height * 0.5);
+    presView.transform = CGAffineTransformMakeScale(sx, sy);
+    presView.userInteractionEnabled = YES;
+}
+
 - (void)applySceneSettings:(FBScene *)scene
                      frame:(CGRect)frame
              displayConfig:(nullable FBSDisplayConfiguration *)displayConfig
                 foreground:(BOOL)foreground {
     if (!scene) return;
     CGRect norm = CGRectMake(0, 0, MAX(120.0, floor(frame.size.width)), MAX(120.0, floor(frame.size.height)));
-    UIInterfaceOrientation orient = (norm.size.width >= norm.size.height)
-        ? UIInterfaceOrientationLandscapeRight
-        : UIInterfaceOrientationPortrait;
 
     void (^mutate)(FBSMutableSceneSettings *) = ^(FBSMutableSceneSettings *settings) {
         if (!settings) return;
         @try {
+            // QUAN TRỌNG: Luôn giữ interfaceOrientation = Portrait (1) trên mainDisplayConfig
+            // để FrontBoard KHÔNG hoán đổi trục ngang/dọc hay làm lệch tọa độ cảm ứng của app!
             if ([settings respondsToSelector:@selector(setFrame:)]) settings.frame = norm;
-            if ([settings respondsToSelector:@selector(setInterfaceOrientation:)]) settings.interfaceOrientation = orient;
+            if ([settings respondsToSelector:@selector(setInterfaceOrientation:)]) settings.interfaceOrientation = UIInterfaceOrientationPortrait;
             if ([settings respondsToSelector:@selector(setForeground:)]) settings.foreground = foreground;
             if ([settings respondsToSelector:@selector(setBackgrounded:)]) settings.backgrounded = !foreground;
             if (displayConfig && [settings respondsToSelector:@selector(setDisplayConfiguration:)]) {
@@ -336,6 +408,18 @@ static void HBUnblankDisplayServicesIfAvailable(void) {
                 if ([appS respondsToSelector:@selector(setSafeAreaInsetsPortrait:)]) appS.safeAreaInsetsPortrait = UIEdgeInsetsZero;
                 if ([appS respondsToSelector:@selector(setSafeAreaInsetsLandscapeLeft:)]) appS.safeAreaInsetsLandscapeLeft = UIEdgeInsetsZero;
                 if ([appS respondsToSelector:@selector(setSafeAreaInsetsLandscapeRight:)]) appS.safeAreaInsetsLandscapeRight = UIEdgeInsetsZero;
+                SEL upDownSel = NSSelectorFromString(@"setSafeAreaInsetsPortraitUpsideDown:");
+                if ([appS respondsToSelector:upDownSel]) {
+                    ((void (*)(id, SEL, UIEdgeInsets))objc_msgSend)(appS, upDownSel, UIEdgeInsetsZero);
+                }
+                SEL periphSel = NSSelectorFromString(@"setPeripheryInsets:");
+                if ([appS respondsToSelector:periphSel]) {
+                    ((void (*)(id, SEL, UIEdgeInsets))objc_msgSend)(appS, periphSel, UIEdgeInsetsZero);
+                }
+                SEL sbAvoidSel = NSSelectorFromString(@"setStatusBarAvoidanceFrame:");
+                if ([appS respondsToSelector:sbAvoidSel]) {
+                    ((void (*)(id, SEL, CGRect))objc_msgSend)(appS, sbAvoidSel, CGRectZero);
+                }
                 if ([appS respondsToSelector:@selector(setStatusBarDisabled:)]) appS.statusBarDisabled = YES;
                 if ([appS respondsToSelector:@selector(setDeactivationReasons:)]) appS.deactivationReasons = 0;
                 if ([appS respondsToSelector:@selector(setIdleModeEnabled:)]) appS.idleModeEnabled = NO;
@@ -411,10 +495,11 @@ static void HBUnblankDisplayServicesIfAvailable(void) {
 
     CGFloat cw = containerView.bounds.size.width > 1.0 ? containerView.bounds.size.width : targetFrame.size.width;
     CGFloat ch = containerView.bounds.size.height > 1.0 ? containerView.bounds.size.height : targetFrame.size.height;
-    CGRect virtualFrame = CGRectMake(0, 0, MAX(120.0, floor(cw / scale)), MAX(120.0, floor(ch / scale)));
+    CGFloat effScale = [self effectiveScaleForContainerSize:CGSizeMake(cw, ch) userScale:scale];
+    CGRect virtualFrame = CGRectMake(0, 0, MAX(320.0, floor(cw / effScale)), MAX(320.0, floor(ch / effScale)));
 
     // QUAN TRỌNG: Giữ displayConfiguration ở mainConfiguration để mọi app iPhone (YouTube, Maps, Zalo, EQEverywhere...)
-    // render trực tiếp 60 FPS vào UIWindowScene rồi chiếu qua UIScenePresentationManager sang màn hình CarPlay!
+    // render trực tiếp 60 FPS vào UIWindowScene rồi tự căn khít vào ô trên màn hình CarPlay!
     FBSDisplayConfiguration *mainCfg = [self mainDisplayConfig];
     [self applySceneSettings:scene frame:virtualFrame displayConfig:mainCfg foreground:YES];
 
@@ -458,11 +543,8 @@ static void HBUnblankDisplayServicesIfAvailable(void) {
     if (!presView) return NO;
 
     for (UIView *sub in containerView.subviews) [sub removeFromSuperview];
-    presView.transform = CGAffineTransformIdentity;
-    presView.bounds = virtualFrame;
-    presView.center = CGPointMake(cw * 0.5, ch * 0.5);
-    presView.transform = CGAffineTransformMakeScale(scale, scale);
-    presView.userInteractionEnabled = YES;
+    containerView.clipsToBounds = YES;
+    [self alignHostedView:presView virtualFrame:virtualFrame containerSize:CGSizeMake(cw, ch)];
     [containerView addSubview:presView];
 
     HBHostedScene *rec = [[HBHostedScene alloc] init];
@@ -473,16 +555,15 @@ static void HBUnblankDisplayServicesIfAvailable(void) {
     rec.hostedView = presView;
     rec.lastAppliedFrame = CGRectMake(0, 0, cw, ch);
     rec.lastAppliedScale = scale;
+    rec.lastVirtualFrame = virtualFrame;
     self.hostedScenes[bundleID] = rec;
 
-    // Nhắc lại frame sau 0.4s để app mới khởi động (như YouTube) khớp đúng khung chia đôi
+    [self startKeepAliveTimerIfNeeded];
+
+    // Nhắc lại frame sau 0.35s và giữ các ô khác vẫn foreground
     __weak typeof(self) weakSelf = self;
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.4 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-        HBHostedScene *cur = weakSelf.hostedScenes[bundleID];
-        if (cur && cur.scene == scene) {
-            HBUnblankDisplayServicesIfAvailable();
-            [weakSelf applySceneSettings:scene frame:virtualFrame displayConfig:[weakSelf mainDisplayConfig] foreground:YES];
-        }
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.35 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        [weakSelf enforceAllHostedScenesForegroundAndAligned];
     });
 
     return YES;
@@ -491,20 +572,19 @@ static void HBUnblankDisplayServicesIfAvailable(void) {
 - (void)updateFrame:(CGRect)targetFrame scale:(CGFloat)scale forBundleID:(NSString *)bundleID {
     HBHostedScene *rec = self.hostedScenes[bundleID];
     if (!rec || !rec.scene) return;
-    CGFloat clamped = MIN(1.0, MAX(0.75, scale));
+    CGFloat clampedUser = MIN(1.25, MAX(0.65, scale));
     if (fabs(rec.lastAppliedFrame.size.width - targetFrame.size.width) < 2.0 &&
         fabs(rec.lastAppliedFrame.size.height - targetFrame.size.height) < 2.0 &&
-        fabs(rec.lastAppliedScale - clamped) < 0.01) return;
+        fabs(rec.lastAppliedScale - clampedUser) < 0.01) return;
 
     rec.lastAppliedFrame = targetFrame;
-    rec.lastAppliedScale = clamped;
-    CGRect vf = CGRectMake(0, 0, MAX(120.0, floor(targetFrame.size.width / clamped)), MAX(120.0, floor(targetFrame.size.height / clamped)));
+    rec.lastAppliedScale = clampedUser;
+    CGFloat effScale = [self effectiveScaleForContainerSize:targetFrame.size userScale:clampedUser];
+    CGRect vf = CGRectMake(0, 0, MAX(320.0, floor(targetFrame.size.width / effScale)), MAX(320.0, floor(targetFrame.size.height / effScale)));
+    rec.lastVirtualFrame = vf;
     [self applySceneSettings:rec.scene frame:vf displayConfig:[self mainDisplayConfig] foreground:YES];
     if (rec.hostedView) {
-        rec.hostedView.transform = CGAffineTransformIdentity;
-        rec.hostedView.bounds = vf;
-        rec.hostedView.center = CGPointMake(targetFrame.size.width * 0.5, targetFrame.size.height * 0.5);
-        rec.hostedView.transform = CGAffineTransformMakeScale(clamped, clamped);
+        [self alignHostedView:rec.hostedView virtualFrame:vf containerSize:targetFrame.size];
     }
 }
 
@@ -532,6 +612,7 @@ static void HBUnblankDisplayServicesIfAvailable(void) {
     if (!rec) return;
     [self cleanupHostedRecord:rec suspend:suspend];
     [self.hostedScenes removeObjectForKey:bundleID];
+    [self stopKeepAliveTimerIfIdle];
 }
 
 - (void)handleLowMemoryKeepPrimaryBundleID:(nullable NSString *)primaryBundleID {
@@ -547,6 +628,7 @@ static void HBUnblankDisplayServicesIfAvailable(void) {
     }
     [self.hostedScenes removeAllObjects];
     [self.retainedTransactions removeAllObjects];
+    [self stopKeepAliveTimerIfIdle];
 }
 
 @end
